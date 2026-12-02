@@ -1373,46 +1373,55 @@
         }
 
         function renderWinnerLists() {
-            // อัปเดตตัวเลขจำนวนรางวัลที่ออกแล้ว
-            document.getElementById('prize1CountDisplay').innerText = winners1.length;
-            document.getElementById('prize2CountDisplay').innerText = winners2.length;
+            // อัปเดตตัวเลขจำนวนที่ออกแล้ว
+            const count1El = document.getElementById('prize1CountDisplay');
+            const count2El = document.getElementById('prize2CountDisplay');
+            if (count1El) count1El.innerText = winners1.length;
+            if (count2El) count2El.innerText = winners2.length;
 
             // แสดงผลกล่องรางวัลที่ 1
             const list1El = document.getElementById('winnerList1');
-            if (winners1.length === 0) {
-                list1El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
-            } else {
-                list1El.innerHTML = winners1.map((name, idx) => `
-                    <div class="bg-gradient-to-r from-yellow-900/40 to-slate-800/80 border border-yellow-500/50 rounded-xl p-4 text-center shadow-lg">
-                        <span class="text-yellow-400 text-xs font-bold block mb-1">🎉 ผู้โชคดีรางวัลที่ 1 (ลำดับที่ ${idx + 1})</span>
-                        <span class="text-white text-lg md:text-xl font-bold">${name}</span>
-                    </div>
-                `).join('');
+            if (list1El) {
+                if (winners1.length === 0) {
+                    list1El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
+                } else {
+                    list1El.innerHTML = winners1.map((name) => `
+                        <div class="bg-yellow-500/10 border border-yellow-500/50 rounded-xl p-4 text-center shadow-inner">
+                            <div class="text-yellow-400 text-xs font-bold mb-1">✨ ผู้โชคดีรางวัลที่ 1 (ลำดับที่ 1)</div>
+                            <div class="text-white text-lg md:text-xl font-bold">${name}</div>
+                        </div>
+                    `).join('');
+                }
             }
 
             // แสดงผลกล่องรางวัลที่ 2
             const list2El = document.getElementById('winnerList2');
-            if (winners2.length === 0) {
-                list2El.innerHTML = winners2.map((name, idx) => {
-                    const isSelected = (selectedWinner2Idx === idx);
-                    const rowClass = isSelected
-                        ? 'bg-red-900/50 border-red-500 ring-1 ring-red-400'
-                        : 'bg-slate-800/70 border-slate-700 hover:bg-slate-700/80';
-                    return `
-                        <div onclick="selectWinner2(${idx})" class="flex items-center justify-between border rounded-lg px-2.5 py-1.5 text-xs sm:text-sm gap-2 cursor-pointer transition-all select-none ${rowClass}" title="คลิกเพื่อเลือกสละสิทธิ์">
-                            <div class="flex items-center min-w-0">
-                                <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center mr-2.5 shrink-0">${idx + 1}</span>
-                                <span class="text-slate-100 font-medium truncate">${name}</span>
+            if (list2El) {
+                if (winners2.length === 0) {
+                    list2El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
+                } else {
+                    list2El.innerHTML = winners2.map((name, idx) => {
+                        const isSelected = (typeof selectedWinner2Idx !== 'undefined' && selectedWinner2Idx === idx);
+                        const rowClass = isSelected
+                            ? 'bg-red-900/50 border-red-500 ring-1 ring-red-400'
+                            : 'bg-slate-800/70 border-slate-700 hover:bg-slate-700/80';
+                        return `
+                            <div onclick="selectWinner2(${idx})" class="flex items-center justify-between border rounded-lg px-2.5 py-1.5 text-xs sm:text-sm gap-2 cursor-pointer transition-all select-none ${rowClass}" title="คลิกเพื่อเลือกสละสิทธิ์">
+                                <div class="flex items-center min-w-0">
+                                    <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center mr-2.5 shrink-0">${idx + 1}</span>
+                                    <span class="text-slate-100 font-medium truncate">${name}</span>
+                                </div>
+                                ${isSelected ? '<span class="text-red-400 text-[11px] font-bold shrink-0">✓ เลือกอยู่</span>' : ''}
                             </div>
-                            ${isSelected ? '<span class="text-red-400 text-[11px] font-bold shrink-0">✓ เลือกอยู่</span>' : ''}
-                        </div>
-                    `;
-                }).join('');
-            }            
+                        `;
+                    }).join('');
+                }
+            }
+
             // อัปเดตสถานะปุ่มสละสิทธิ์ด้านนอก
             const forfeitBtn = document.getElementById('btnForfeit2');
             if (forfeitBtn) {
-                if (selectedWinner2Idx !== null && winners2[selectedWinner2Idx]) {
+                if (typeof selectedWinner2Idx !== 'undefined' && selectedWinner2Idx !== null && winners2[selectedWinner2Idx]) {
                     forfeitBtn.disabled = false;
                     forfeitBtn.className = 'bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-4 rounded-xl shadow-md transition-all transform hover:scale-105 text-sm border border-red-400/50 flex items-center gap-1.5 cursor-pointer';
                     forfeitBtn.innerHTML = '<span>❌</span> สละสิทธิ์รายชื่อที่เลือก';
