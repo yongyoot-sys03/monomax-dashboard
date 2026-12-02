@@ -1142,7 +1142,8 @@
         let winners1 = [];         // รายชื่อผู้โชคดีรางวัลที่ 1 (สูงสุด 1)
         let winners2 = [];         // รายชื่อผู้โชคดีรางวัลที่ 2 (สูงสุด 10)
         let forfeited2 = []; // เก็บรายชื่อผู้สละสิทธิ์รางวัลที่ 2 (กันสุ่มกลับมาเจอซ้ำ)
-
+        let selectedWinner2Idx = null; // จำตำแหน่งรายชื่อรางวัลที่ 2 ที่คลิกเลือก
+        
         // 🔀 ฟังก์ชันกดสลับรายชื่อก่อนสุ่ม
         function shuffleRafflePools() {
             const btn = document.getElementById('btnShuffleNames');
@@ -1173,19 +1174,24 @@
             }
         }
 
-        // ❌ ฟังก์ชันกดสละสิทธิ์รางวัลที่ 2
-        function forfeitWinner2(index) {
-            const name = winners2[index];
-            if (!confirm(`ยืนยันการสละสิทธิ์ของ\n"${name}"\nเพื่อสุ่มผู้โชคดีรางวัลที่ 2 ทดแทนใช่หรือไม่?`)) return;
-
-            winners2.splice(index, 1); // ลบออกจากรายชื่อผู้ได้รับรางวัลที่ 2
-            if (!forfeited2.includes(name)) forfeited2.push(name); // เก็บไว้กันสุ่มซ้ำ
-            renderWinnerLists(); // อัปเดตรายชื่อและคืนสิทธิ์จำนวนรางวัลทันที
+        // 👆 ฟังก์ชันคลิกเลือกรายชื่อรางวัลที่ 2
+        function selectWinner2(index) {
+            selectedWinner2Idx = (selectedWinner2Idx === index) ? null : index;
+            renderWinnerLists();
         }
 
+        // ❌ ฟังก์ชันกดปุ่มสละสิทธิ์ (จากปุ่มด้านนอก)
+        function forfeitSelectedWinner2() {
+            if (selectedWinner2Idx === null || !winners2[selectedWinner2Idx]) return;
+            const name = winners2[selectedWinner2Idx];
+            if (!confirm(`ยืนยันการสละสิทธิ์ของ\n"${name}"\nเพื่อสุ่มผู้โชคดีรางวัลที่ 2 ทดแทนใช่หรือไม่?`)) return;
 
-
-        
+            winners2.splice(selectedWinner2Idx, 1);
+            if (!forfeited2.includes(name)) forfeited2.push(name);
+            selectedWinner2Idx = null; // ล้างการเลือก
+            renderWinnerLists();
+        }
+       
         let currentPrizeLevel = 1; // รางวัลที่กำลังสุ่มอยู่
         let activePool = [];       // กองสลากที่ใช้สุ่มรอบปัจจุบัน
         let raffleInterval;
