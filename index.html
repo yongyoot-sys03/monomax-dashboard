@@ -891,13 +891,13 @@
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
                         <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-lg">
                             <h4 class="text-center font-bold text-red-400 text-lg mb-2">OFFLINE สัดส่วน 7 หน่วยงาน</h4>
-                            <div class="relative w-full h-[280px]">
+                            <div class="relative w-full h-[380px]">
                                 <canvas id="offCanvas"></canvas>
                             </div>
                         </div>
                         <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-lg">
                             <h4 class="text-center font-bold text-yellow-400 text-lg mb-2">ONLINE สัดส่วน 7 หน่วยงาน</h4>
-                            <div class="relative w-full h-[280px]">
+                            <div class="relative w-full h-[380px]">
                                 <canvas id="onCanvas"></canvas>
                             </div>
                         </div>
@@ -1066,12 +1066,18 @@
 
             Chart.register(ChartDataLabels);
             const commonOptions = {
-                responsive: true, maintainAspectRatio: false,
-                layout: { padding: 20 },
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '38%', // ปรับวงแหวนให้หนาขึ้น ตัวอักษรจะได้ไม่ล้นช่อง
+                layout: { padding: 5 },
                 plugins: {
-                    legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { family: 'Kanit', size: 18 }, padding: 20 } },
+                    legend: { 
+                        position: 'bottom', 
+                        labels: { color: '#cbd5e1', font: { family: 'Kanit', size: 13 }, padding: 12, boxWidth: 16 } 
+                    },
                     datalabels: {
-                        color: '#fff', font: { family: 'Kanit', weight: 'bold', size: 16, lineHeight: 1.2 }, 
+                        color: '#fff',
+                        font: { family: 'Kanit', weight: 'bold', size: 12, lineHeight: 1.15 },
                         formatter: (value, ctx) => {
                             if(value === 0) return null; 
                             let sum = ctx.chart._metasets[ctx.datasetIndex].total;
