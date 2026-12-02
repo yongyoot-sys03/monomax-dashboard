@@ -616,6 +616,7 @@
         
         let branchData = {}; 
         let globalGroupData = { offline: {}, online: {} };
+        let globalMonthlyData = {};
         let globalBranchData = {};
         let natChartObj = null; // เก็บ object ของกราฟแท่ง
         
@@ -639,6 +640,7 @@
                 const resultData = await response.json();
                 
                 globalGroupData = resultData.groupTotals || { offline: {}, online: {} };
+                globalMonthlyData = resultData.monthlyGroupTotals || {};
                 globalBranchData = resultData.branchTotals || {}; 
                 branchData = resultData.branches; 
 
@@ -864,6 +866,24 @@
             const content = document.getElementById('modalContent');
             content.innerHTML = ''; 
 
+            <div class="flex flex-col sm:flex-row justify-between items-center bg-slate-800/80 p-4 rounded-xl border border-slate-700 mb-6 gap-3">
+                        <div class="flex items-center text-white font-bold text-lg">
+                            <span class="mr-2">📅</span> เลือกดูรายงานประจำเดือน
+                        </div>
+                        <select id="monthFilter" onchange="renderChartsAndTable(this.value)" class="w-full sm:w-64 bg-slate-900 border border-yellow-500/50 text-white font-bold rounded-lg px-4 py-2.5 outline-none focus:ring-2 focus:ring-yellow-500 cursor-pointer">
+                            <option value="all">📊 ภาพรวมทั้งหมด (สะสม)</option>
+                            <option value="ก.ย.2569">กันยายน 2569</option>
+                            <option value="ต.ค.2569">ตุลาคม 2569</option>
+                            <option value="พ.ย.2569">พฤศจิกายน 2569</option>
+                            <option value="ธ.ค.2569">ธันวาคม 2569</option>
+                            <option value="ม.ค.2570">มกราคม 2570</option>
+                            <option value="ก.พ.2570">กุมภาพันธ์ 2570</option>
+                            <option value="มี.ค.2570">มีนาคม 2570</option>
+                            <option value="เม.ย.2570">เมษายน 2570</option>
+                            <option value="พ.ค.2570">พฤษภาคม 2570</option>
+                        </select>
+                    </div>
+           
             if(type === 'ภาพรวม ปข.3') {
                 content.innerHTML = `
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-6">
@@ -997,15 +1017,24 @@
             if (onChart) { onChart.destroy(); onChart = null; }
         }
 
-        function renderChartsAndTable() {
+        function renderChartsAndTable(selectedMonth = 'all') {
+            // ล้างกราฟเดิมก่อนวาดใหม่ทุกครั้งที่เปลี่ยนเดือน
+            if (offChart) { offChart.destroy(); offChart = null; }
+            if (onChart) { onChart.destroy(); onChart = null; }
+
+            // เลือกชุดข้อมูลตามเดือนที่เลือก
+            const activeData = (selectedMonth === 'all') 
+                ? globalGroupData 
+                : (globalMonthlyData[selectedMonth] || { offline: {}, online: {} });
+
             const groups = ['นครราชสีมา', 'บุรีรัมย์', 'สุรินทร์', 'ชัยภูมิ', 'ร้อยเอ็ด', 'สนง.ปข.3', 'ศป.นครราชสีมา'];
             
             let tableData = [];
             let totalAllAmt = 0;
 
             groups.forEach(grp => {
-                const off = globalGroupData.offline[grp] || { qty: 0, amt: 0 };
-                const on = globalGroupData.online[grp] || { qty: 0, amt: 0 };
+                const off = (activeData.offline && activeData.offline[grp]) ? activeData.offline[grp] : { qty: 0, amt: 0 };
+                const on = (activeData.online && activeData.online[grp]) ? activeData.online[grp] : { qty: 0, amt: 0 };
                 const rowTotalAmt = off.amt + on.amt;
                 totalAllAmt += rowTotalAmt;
                 tableData.push({ name: grp, offQty: off.qty, offAmt: off.amt, onQty: on.qty, onAmt: on.amt, totalAmt: rowTotalAmt });
@@ -1043,16 +1072,35 @@
                         formatter: (value, ctx) => {
                             if(value === 0) return null; 
                             let sum = ctx.chart._metasets[ctx.datasetIndex].total;
-                            let percentage = ((value * 100) / sum).toFixed(1) + "%";
+                            let percentage = sum > 0 ? ((value * 100) / sum).toFixed(1) + "%" : "0%";
                             let groupName = ctx.chart.data.labels[ctx.dataIndex];
                             let type = ctx.chart.canvas.id === 'offCanvas' ? 'offline' : 'online';
-                            let qty = globalGroupData[type][groupName] ? globalGroupData[type][groupName].qty : 0;
+                            let qty = (activeData[type] && activeData[type][groupName]) ? activeData[type][groupName].qty : 0;
                             return formatInt(qty) + " ฉบับ\n" + formatNumber(value) + " ฿\n(" + percentage + ")";
                         },
                         textAlign: 'center'
                     }
                 }
             };
+            
+            const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+            let offChartData = groups.map(grp => (activeData.offline && activeData.offline[grp] ? activeData.offline[grp].amt : 0));
+            let onChartData = groups.map(grp => (activeData.online && activeData.online[grp] ? activeData.online[grp].amt : 0));
+
+            const ctxOff = document.getElementById('offCanvas');
+            if (ctxOff) {
+                offChart = new Chart(ctxOff.getContext('2d'), {
+                    type: 'doughnut', data: { labels: groups, datasets: [{ data: offChartData, backgroundColor: colors, borderWidth: 2, borderColor: '#1e293b' }] }, options: commonOptions
+                });
+            }
+
+            const ctxOn = document.getElementById('onCanvas');
+            if (ctxOn) {
+                onChart = new Chart(ctxOn.getContext('2d'), {
+                    type: 'doughnut', data: { labels: groups, datasets: [{ data: onChartData, backgroundColor: colors, borderWidth: 2, borderColor: '#1e293b' }] }, options: commonOptions
+                });
+            }
+        }
             
             const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
             let offChartData = groups.map(grp => (globalGroupData.offline[grp] ? globalGroupData.offline[grp].amt : 0));
