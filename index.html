@@ -1141,6 +1141,51 @@
         let rafflePool2 = [];      // รายชื่อทั้งหมดของรางวัลที่ 2 (จาก Sheet C2:C)
         let winners1 = [];         // รายชื่อผู้โชคดีรางวัลที่ 1 (สูงสุด 1)
         let winners2 = [];         // รายชื่อผู้โชคดีรางวัลที่ 2 (สูงสุด 10)
+        let forfeited2 = []; // เก็บรายชื่อผู้สละสิทธิ์รางวัลที่ 2 (กันสุ่มกลับมาเจอซ้ำ)
+
+        // 🔀 ฟังก์ชันกดสลับรายชื่อก่อนสุ่ม
+        function shuffleRafflePools() {
+            const btn = document.getElementById('btnShuffleNames');
+            const shuffleArr = (arr) => {
+                for (let i = arr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [arr[i], arr[j]] = [arr[j], arr[i]];
+                }
+            };
+
+            if (typeof raffleData !== 'undefined') {
+                if (raffleData.prize1) shuffleArr(raffleData.prize1);
+                if (raffleData.prize2) shuffleArr(raffleData.prize2);
+            }
+
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="animate-spin inline-block">🔄</span> กำลังสลับรายชื่อ...';
+                setTimeout(() => {
+                    btn.innerHTML = '<span>✅</span> สลับรายชื่อเรียบร้อยแล้ว!';
+                    btn.classList.replace('bg-indigo-600', 'bg-emerald-600');
+                    setTimeout(() => {
+                        btn.innerHTML = '<span>🔀</span> สลับรายชื่อ (เขย่ากล่องสลาก)';
+                        btn.classList.replace('bg-emerald-600', 'bg-indigo-600');
+                        btn.disabled = false;
+                    }, 1500);
+                }, 600);
+            }
+        }
+
+        // ❌ ฟังก์ชันกดสละสิทธิ์รางวัลที่ 2
+        function forfeitWinner2(index) {
+            const name = winners2[index];
+            if (!confirm(`ยืนยันการสละสิทธิ์ของ\n"${name}"\nเพื่อสุ่มผู้โชคดีรางวัลที่ 2 ทดแทนใช่หรือไม่?`)) return;
+
+            winners2.splice(index, 1); // ลบออกจากรายชื่อผู้ได้รับรางวัลที่ 2
+            if (!forfeited2.includes(name)) forfeited2.push(name); // เก็บไว้กันสุ่มซ้ำ
+            renderWinnerLists(); // อัปเดตรายชื่อและคืนสิทธิ์จำนวนรางวัลทันที
+        }
+
+
+
+        
         let currentPrizeLevel = 1; // รางวัลที่กำลังสุ่มอยู่
         let activePool = [];       // กองสลากที่ใช้สุ่มรอบปัจจุบัน
         let raffleInterval;
@@ -1345,9 +1390,14 @@
                 list2El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
             } else {
                 list2El.innerHTML = winners2.map((name, idx) => `
-                    <div class="flex items-center bg-slate-800/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm">
-                        <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center mr-2.5 shrink-0">${idx + 1}</span>
-                        <span class="text-slate-100 font-medium truncate">${name}</span>
+                    <div class="flex items-center justify-between bg-slate-800/70 border border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm gap-2">
+                        <div class="flex items-center min-w-0">
+                            <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center mr-2.5 shrink-0">${idx + 1}</span>
+                            <span class="text-slate-100 font-medium truncate">${name}</span>
+                        </div>
+                        <button onclick="forfeitWinner2(${idx})" class="shrink-0 bg-red-900/60 hover:bg-red-600 text-red-200 hover:text-white text-[11px] font-bold px-2 py-0.5 rounded border border-red-500/40 transition-colors" title="สละสิทธิ์เพื่อสุ่มใหม่">
+                            สละสิทธิ์
+                        </button>
                     </div>
                 `).join('');
             }
@@ -1492,8 +1542,11 @@
                         </div>
 
                     </div>
-                    <div class="text-center mt-4">
-                        <button onclick="clearAllWinners()" class="text-xs text-slate-500 hover:text-red-400 underline transition-colors">
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mt-4">
+                        <button id="btnShuffleNames" onclick="shuffleRafflePools()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 px-5 rounded-xl shadow-md transition-all transform hover:scale-105 text-sm border border-indigo-400/50 flex items-center gap-2">
+                            <span>🔀</span> สลับรายชื่อ (เขย่ากล่องสลาก)
+                        </button>
+                        <button onclick="clearAllWinners()" class="text-xs text-slate-400 hover:text-red-400 underline transition-colors py-2 px-3">
                             ล้างรายชื่อผู้โชคดีทั้งหมด (เริ่มจับใหม่)
                         </button>
                     </div>
