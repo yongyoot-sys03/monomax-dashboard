@@ -929,6 +929,10 @@
                 `;
                 setTimeout(() => renderChartsAndTable('all'), 100);
             } else {
+                let provinceTotalAmt = 0;
+                let provOff = (globalGroupData.offline && globalGroupData.offline[type]) ? globalGroupData.offline[type].amt : 0;
+                let provOn = (globalGroupData.online && globalGroupData.online[type]) ? globalGroupData.online[type].amt : 0;
+                provinceTotalAmt = provOff + provOn;
 
                 let cardsHtml = `
                     <div class="mb-6 bg-slate-800 p-5 rounded-xl border border-slate-700 flex justify-between items-center shadow-lg relative overflow-hidden">
