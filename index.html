@@ -866,7 +866,9 @@
             const content = document.getElementById('modalContent');
             content.innerHTML = ''; 
 
-            <div class="flex flex-col sm:flex-row justify-between items-center bg-slate-800/80 p-4 rounded-xl border border-slate-700 mb-6 gap-3">
+            if(type === 'ภาพรวม ปข.3') {
+                content.innerHTML = `
+                    <div class="flex flex-col sm:flex-row justify-between items-center bg-slate-800/80 p-4 rounded-xl border border-slate-700 mb-6 gap-3">
                         <div class="flex items-center text-white font-bold text-lg">
                             <span class="mr-2">📅</span> เลือกดูรายงานประจำเดือน
                         </div>
@@ -883,22 +885,8 @@
                             <option value="พ.ค.2570">พฤษภาคม 2570</option>
                         </select>
                     </div>
-           
-            if(type === 'ภาพรวม ปข.3') {
-                content.innerHTML = `
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-6">
-                        <div class="bg-slate-800 p-5 rounded-xl border border-red-900/50 flex flex-col items-center shadow-lg relative overflow-hidden">
-                            <div class="absolute top-0 w-full h-1 bg-gradient-to-r from-red-500 to-red-800"></div>
-                            <h4 class="text-2xl font-bold text-white mb-4"><span class="text-red-500">OFFLINE</span> สัดส่วน 7 หน่วยงาน</h4>
-                            <div class="w-full h-[350px] md:h-[450px] lg:h-[550px] relative"><canvas id="offCanvas"></canvas></div>
-                        </div>
-                        <div class="bg-slate-800 p-5 rounded-xl border border-yellow-900/50 flex flex-col items-center shadow-lg relative overflow-hidden">
-                            <div class="absolute top-0 w-full h-1 bg-gradient-to-r from-yellow-400 to-yellow-600"></div>
-                            <h4 class="text-2xl font-bold text-white mb-4"><span class="text-yellow-500">ONLINE</span> สัดส่วน 7 หน่วยงาน</h4>
-                            <div class="w-full h-[350px] md:h-[450px] lg:h-[550px] relative"><canvas id="onCanvas"></canvas></div>
-                        </div>
-                    </div>
-                    
+                 
                     <div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden shadow-lg mt-6">
                         <div class="bg-slate-700/50 p-4 border-b border-slate-600">
                             <h4 class="text-xl font-bold text-white">📑 รายละเอียดจำหน่ายรายหน่วยงาน (เรียงตามยอดรวมสุทธิ)</h4>
