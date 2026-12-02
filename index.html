@@ -1088,26 +1088,8 @@
                     type: 'doughnut', data: { labels: groups, datasets: [{ data: onChartData, backgroundColor: colors, borderWidth: 2, borderColor: '#1e293b' }] }, options: commonOptions
                 });
             }
-        }
+        }            
             
-            const colors = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
-            let offChartData = groups.map(grp => (globalGroupData.offline[grp] ? globalGroupData.offline[grp].amt : 0));
-            let onChartData = groups.map(grp => (globalGroupData.online[grp] ? globalGroupData.online[grp].amt : 0));
-
-            const ctxOff = document.getElementById('offCanvas');
-            if (ctxOff) {
-                offChart = new Chart(ctxOff.getContext('2d'), {
-                    type: 'doughnut', data: { labels: groups, datasets: [{ data: offChartData, backgroundColor: colors, borderWidth: 2, borderColor: '#1e293b' }] }, options: commonOptions
-                });
-            }
-
-            const ctxOn = document.getElementById('onCanvas');
-            if (ctxOn) {
-                onChart = new Chart(ctxOn.getContext('2d'), {
-                    type: 'doughnut', data: { labels: groups, datasets: [{ data: onChartData, backgroundColor: colors, borderWidth: 2, borderColor: '#1e293b' }] }, options: commonOptions
-                });
-            }
-        }
         // ฟังก์ชันเปิด-ปิด Success Modal
         function openSuccessModal() {
             const modal = document.getElementById('successModal');
