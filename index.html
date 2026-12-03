@@ -909,20 +909,21 @@
                             <h4 class="text-lg font-bold text-white">📑 รายละเอียดจำหน่ายรายหน่วยงาน (เรียงตามยอดรวมสุทธิ)</h4>
                         </div>
                         <table class="w-full text-sm sm:text-base text-left text-slate-300 font-mono">
-                            <thead class="text-xs sm:text-sm text-slate-400 bg-slate-900/50 border-b border-slate-700 whitespace-nowrap">
+                            <thead class="text-xs text-slate-400 border-b border-slate-700">
                                 <tr>
-                                    <th class="px-3 py-2 text-center w-14">อันดับ</th>
-                                    <th class="px-3 py-2">กลุ่มหน่วยงาน</th>
-                                    <th class="px-3 py-2 text-right text-red-400">OFFLINE (ฉบับ)</th>
-                                    <th class="px-3 py-2 text-right text-red-400">OFFLINE (บาท)</th>
-                                    <th class="px-3 py-2 text-right text-yellow-400">ONLINE (ฉบับ)</th>
-                                    <th class="px-3 py-2 text-right text-yellow-400">ONLINE (บาท)</th>
-                                    <th class="px-3 py-2 text-right text-white">ยอดรวมสุทธิ (บาท)</th>
-                                    <th class="px-3 py-2 text-right text-blue-400">สัดส่วน (%)</th>
-                                </tr>
+                                    <th class="py-2.5 px-2 text-center">อันดับ</th>
+                                    <th class="py-2.5 px-2 text-left">กลุ่มหน่วยงาน</th>
+                                    <th class="py-2.5 px-2 text-right text-red-400">OFFLINE (ฉบับ)</th>
+                                    <th class="py-2.5 px-2 text-right text-red-400">OFFLINE (บาท)</th>
+                                    <th class="py-2.5 px-2 text-right text-yellow-400">ONLINE (ฉบับ)</th>
+                                    <th class="py-2.5 px-2 text-right text-yellow-400">ONLINE (บาท)</th>
+                                    <th class="py-2.5 px-2 text-right text-emerald-400">รวม OFFLINE และ ONLINE (ฉบับ)</th>
+                                    <th class="py-2.5 px-2 text-right text-white">ยอดรวมสุทธิ (บาท)</th>
+                                    <th class="py-2.5 px-2 text-right text-blue-400">สัดส่วน (%)</th>
+                               </tr>
                             </thead>
                             <tbody id="groupTableBody">
-                                <tr><td colspan="8" class="text-center py-4 text-base">กำลังโหลดข้อมูล...</td></tr>
+                                <tr><td colspan="9" class="text-center py-4 text-base">กำลังโหลดข้อมูล...</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -1046,8 +1047,21 @@
             tableData.sort((a, b) => b.totalAmt - a.totalAmt);
 
             let tbodyHtml = '';
+            let sumOffQty = 0, sumOffAmt = 0;
+            let sumOnQty = 0, sumOnAmt = 0;
+            let sumAllQty = 0, sumAllAmt = 0;
+
             tableData.forEach((row, idx) => {
-                let pct = totalAllAmt > 0 ? ((row.totalAmt / totalAllAmt) * 100).toFixed(1) : 0;
+                let rowTotalQty = (row.offQty || 0) + (row.onQty || 0);
+                let pct = totalAllAmt > 0 ? ((row.totalAmt / totalAllAmt) * 100).toFixed(1) : '0.0';
+
+                sumOffQty += (row.offQty || 0);
+                sumOffAmt += (row.offAmt || 0);
+                sumOnQty  += (row.onQty || 0);
+                sumOnAmt  += (row.onAmt || 0);
+                sumAllQty += rowTotalQty;
+                sumAllAmt += (row.totalAmt || 0);
+
                 tbodyHtml += `
                     <tr class="border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors text-lg">
                         <td class="px-4 py-2 text-center font-bold text-white">${idx + 1}</td>
@@ -1056,11 +1070,28 @@
                         <td class="px-4 py-2 text-right text-red-400 font-semibold">${formatNumber(row.offAmt)}</td>
                         <td class="px-4 py-2 text-right text-slate-300">${formatInt(row.onQty)}</td>
                         <td class="px-4 py-2 text-right text-yellow-400 font-semibold">${formatNumber(row.onAmt)}</td>
+                        <td class="px-4 py-2 text-right text-emerald-400 font-bold bg-slate-900/20">${formatInt(rowTotalQty)}</td>
                         <td class="px-4 py-2 text-right text-white font-bold bg-slate-900/30 text-xl">${formatNumber(row.totalAmt)}</td>
                         <td class="px-4 py-2 text-right text-blue-400 font-bold">${pct}%</td>
                     </tr>
                 `;
             });
+
+            // แถวสรุป "รวม" บรรทัดสุดท้าย
+            let totalPct = totalAllAmt > 0 ? '100.0%' : '0.0%';
+            tbodyHtml += `
+                <tr class="bg-slate-800/90 border-t-2 border-slate-500 text-lg font-bold">
+                    <td colspan="2" class="px-4 py-3 text-center text-white text-xl">รวม</td>
+                    <td class="px-4 py-3 text-right text-slate-200">${formatInt(sumOffQty)}</td>
+                    <td class="px-4 py-3 text-right text-red-400">${formatNumber(sumOffAmt)}</td>
+                    <td class="px-4 py-3 text-right text-slate-200">${formatInt(sumOnQty)}</td>
+                    <td class="px-4 py-3 text-right text-yellow-400">${formatNumber(sumOnAmt)}</td>
+                    <td class="px-4 py-3 text-right text-emerald-400 bg-slate-900/20">${formatInt(sumAllQty)}</td>
+                    <td class="px-4 py-3 text-right text-white bg-slate-900/30 text-xl">${formatNumber(sumAllAmt)}</td>
+                    <td class="px-4 py-3 text-right text-blue-400">${totalPct}</td>
+                </tr>
+            `;
+
             const tableBody = document.getElementById('groupTableBody');
             if (tableBody) { tableBody.innerHTML = tbodyHtml; }
 
