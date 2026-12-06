@@ -1551,10 +1551,12 @@
                     </h3>
                 </div>
 
-                <div class="flex items-center gap-2">
-                    <button id="bgmToggleBtn" onclick="toggleRaffleBgm()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium flex items-center gap-1.5 transition-colors border border-slate-600">
-                            🔇 เปิดเสียงซาวด์
+                <div class="flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-600">
+                    <button id="bgmIcon" onclick="toggleMuteRaffle()" class="text-lg leading-none hover:scale-110 transition-transform" title="คลิกเพื่อปิด/เปิดเสียง">
+                    🔇
                     </button>
+                    <input id="bgmVolume" type="range" min="0" max="1" step="0.05" value="0" oninput="setRaffleVolume(this.value)" class="w-20 sm:w-24 accent-amber-400 cursor-pointer">
+                </div>
                     <button onclick="closeRaffleModal()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-red-500 rounded-full p-2 transition-colors flex-shrink-0">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                     </button>
@@ -1644,22 +1646,36 @@
 <audio id="raffleBgm" src="./bombinsound-awards-ceremony-action-512488.mp3" loop></audio>
 
 <script>
-function toggleRaffleBgm() {
-    const bgm = document.getElementById('raffleBgm');
-    const btn = document.getElementById('bgmToggleBtn');
-    if (!bgm || !btn) return;
+let lastVolume = 0.5; // จำระดับเสียงล่าสุดไว้ตอนกดปิด/เปิดจากไอคอน
 
-    if (bgm.paused) {
-        bgm.volume = 0.5; // ปรับความดังได้ตั้งแต่ 0.1 ถึง 1.0
-        bgm.play();
-        btn.innerHTML = '🔊 ปิดเสียงซาวด์';
-        btn.classList.remove('bg-slate-700', 'text-slate-200', 'border-slate-600');
-        btn.classList.add('bg-amber-500', 'text-slate-900', 'border-amber-400', 'font-bold');
+function setRaffleVolume(val) {
+    const bgm = document.getElementById('raffleBgm');
+    const icon = document.getElementById('bgmIcon');
+    if (!bgm || !icon) return;
+
+    const vol = parseFloat(val);
+    bgm.volume = vol;
+
+    if (vol > 0) {
+        lastVolume = vol;
+        if (bgm.paused) bgm.play().catch(e => console.log(e));
+        icon.textContent = vol > 0.5 ? '🔊' : '🔉';
     } else {
         bgm.pause();
-        btn.innerHTML = '🔇 เปิดเสียงซาวด์';
-        btn.classList.remove('bg-amber-500', 'text-slate-900', 'border-amber-400', 'font-bold');
-        btn.classList.add('bg-slate-700', 'text-slate-200', 'border-slate-600');
+        icon.textContent = '🔇';
+    }
+}
+
+function toggleMuteRaffle() {
+    const slider = document.getElementById('bgmVolume');
+    if (!slider) return;
+
+    if (parseFloat(slider.value) > 0) {
+        slider.value = 0;
+        setRaffleVolume(0);
+    } else {
+        slider.value = lastVolume || 0.5;
+        setRaffleVolume(slider.value);
     }
 }
 </script>
