@@ -1650,19 +1650,15 @@ let lastVolume = 0.5; // จำระดับเสียงล่าสุด�
 
 function setRaffleVolume(val) {
     const bgm = document.getElementById('raffleBgm');
-    const icon = document.getElementById('bgmIcon');
-    if (!bgm || !icon) return;
+    if (!bgm) return;
 
     const vol = parseFloat(val);
     bgm.volume = vol;
 
     if (vol > 0) {
-        lastVolume = vol;
         if (bgm.paused) bgm.play().catch(e => console.log(e));
-        icon.textContent = vol > 0.5 ? '🔊' : '🔉';
     } else {
         bgm.pause();
-        icon.textContent = '🔇';
     }
 }
 
