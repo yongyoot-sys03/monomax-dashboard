@@ -1550,9 +1550,15 @@
                         ประกาศรายชื่อผู้โชคดีลุ้นรับโชคฯ กับ ปข.3<br class="hidden sm:block"><span class="text-xs sm:text-base md:text-xl text-yellow-500">ประจำเดือนพฤศจิกายน 2569</span>
                     </h3>
                 </div>
-                <button onclick="closeRaffleModal()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-red-500 rounded-full p-2 transition-colors flex-shrink-0 ml-2">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
+
+                <div class="flex items-center gap-2">
+                    <button id="bgmToggleBtn" onclick="toggleRaffleBgm()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-medium flex items-center gap-1.5 transition-colors border border-slate-600">
+                            🔇 เปิดเสียงซาวด์
+                    </button>
+                    <button onclick="closeRaffleModal()" class="text-slate-400 hover:text-white bg-slate-800 hover:bg-red-500 rounded-full p-2 transition-colors flex-shrink-0">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
             </div>
 
             <!-- Body -->
@@ -1635,6 +1641,28 @@
     <!-- สคริปต์สำหรับทำเอฟเฟกต์พลุกระดาษ (Confetti) -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
     <!-- ============================================== -->
-<audio id="applauseSound" src="applause.mp3" preload="auto"></audio>    
+<audio id="raffleBgm" src="./bombinsound-awards-ceremony-action-512488.mp3" loop></audio>
+
+<script>
+function toggleRaffleBgm() {
+    const bgm = document.getElementById('raffleBgm');
+    const btn = document.getElementById('bgmToggleBtn');
+    if (!bgm || !btn) return;
+
+    if (bgm.paused) {
+        bgm.volume = 0.5; // ปรับความดังได้ตั้งแต่ 0.1 ถึง 1.0
+        bgm.play();
+        btn.innerHTML = '🔊 ปิดเสียงซาวด์';
+        btn.classList.remove('bg-slate-700', 'text-slate-200', 'border-slate-600');
+        btn.classList.add('bg-amber-500', 'text-slate-900', 'border-amber-400', 'font-bold');
+    } else {
+        bgm.pause();
+        btn.innerHTML = '🔇 เปิดเสียงซาวด์';
+        btn.classList.remove('bg-amber-500', 'text-slate-900', 'border-amber-400', 'font-bold');
+        btn.classList.add('bg-slate-700', 'text-slate-200', 'border-slate-600');
+    }
+}
+</script>
+
 </body>
 </html>
