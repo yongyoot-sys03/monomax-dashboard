@@ -1945,8 +1945,8 @@ window.setRaffleVolume = function(val) {
 
 <script>
 (function() {
-    if (window.__raffleUltraCleanReady) return;
-    window.__raffleUltraCleanReady = true;
+    if (window.__raffleCleanAndMotionReady) return;
+    window.__raffleCleanAndMotionReady = true;
 
     function ultraCleanRaffleUI() {
         const buttons = Array.from(document.querySelectorAll('button'));
@@ -2011,7 +2011,7 @@ window.setRaffleVolume = function(val) {
             }
         }
 
-        // 4. ถอดเส้นกรอบป้าย "ออกแล้ว: 0/1" และ "0/10" (ใช้ .trim() กันช่องว่างบัง)
+        // 4. ถอดเส้นกรอบป้าย "ออกแล้ว: 0/1" และ "0/10"
         [panel1, panel2].forEach(panel => {
             if (!panel) return;
             panel.querySelectorAll('div, span, p').forEach(el => {
@@ -2045,10 +2045,6 @@ window.setRaffleVolume = function(val) {
             volBox.style.setProperty('box-shadow', 'none', 'important');
         }
     }
-    
-    ultraCleanRaffleUI();
-    new MutationObserver(ultraCleanRaffleUI).observe(document.body, { childList: true, subtree: true });
-})();
 
     function applySmoothRaffleMotion() {
         const buttons = Array.from(document.querySelectorAll('button'));
@@ -2091,8 +2087,13 @@ window.setRaffleVolume = function(val) {
         });
     }
 
-    applySmoothRaffleMotion();
-    new MutationObserver(applySmoothRaffleMotion).observe(document.body, { childList: true, subtree: true });
+    function runAllStyles() {
+        ultraCleanRaffleUI();
+        applySmoothRaffleMotion();
+    }
+
+    runAllStyles();
+    new MutationObserver(runAllStyles).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 
