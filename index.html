@@ -1329,10 +1329,7 @@
             document.getElementById('raffleDisplayArea').classList.add('flex');
 
             const titleEl = document.getElementById('rafflePrizeTitle');
-            
-            <!-- กล่องแสดงภาพ Gift Card ตอนกำลังสุ่ม -->
-            <div id="rollingCardBox" class="mb-6 flex justify-center"></div>
-            
+                                   
             titleEl.innerText = prizeLevel === 1 ? '🥇 กำลังสุ่มผู้โชคดี... รางวัลที่ 1' : `🥈 กำลังสุ่มผู้โชคดี... รางวัลที่ 2 (ลำดับที่ ${winners2.length + 1})`;
             titleEl.className = `text-xl md:text-3xl font-bold mb-6 drop-shadow-md z-10 transition-colors ${prizeLevel === 1 ? 'text-yellow-400' : 'text-slate-300'}`;
 
