@@ -1987,24 +1987,24 @@ window.setRaffleVolume = function(val) {
         const panel2 = getPanel(btn2, 'รางวัลที่ 1');
 
         if (panel1) {
-            panel1.style.setProperty('border', 'none', 'important');
+            panel1.style.setProperty('border', '1px solid rgba(250, 204, 21, 0.32)', 'important');
             panel1.style.setProperty('background', 'linear-gradient(180deg, rgba(250, 204, 21, 0.08) 0%, rgba(15, 23, 42, 0.35) 100%)', 'important');
-            panel1.style.setProperty('box-shadow', 'none', 'important');
+            panel1.style.setProperty('box-shadow', '0 0 22px rgba(250, 204, 21, 0.07)', 'important');
         }
         if (panel2) {
-            panel2.style.setProperty('border', 'none', 'important');
+            panel2.style.setProperty('border', '1px solid rgba(56, 189, 248, 0.25)', 'important');
             panel2.style.setProperty('background', 'linear-gradient(180deg, rgba(56, 189, 248, 0.07) 0%, rgba(15, 23, 42, 0.35) 100%)', 'important');
-            panel2.style.setProperty('box-shadow', 'none', 'important');
+            panel2.style.setProperty('box-shadow', '0 0 22px rgba(56, 189, 248, 0.05)', 'important');
         }
 
-        // 3. เหลือกรอบนอกสุดเพียงชั้นเดียวแบบบางจาง + เงาลึก (เอาขอบโลโก้ออกด้วย)
+        // 3. เหลือกรอบนอกสุดบางกำลังดี ให้หน้าต่างตัดกับพื้นหลังชัดขึ้น
         const modalCard = panel1 ? panel1.closest('[class*="max-w-"]') : null;
         if (modalCard) {
-            modalCard.style.setProperty('border', '1px solid rgba(255, 255, 255, 0.09)', 'important');
+            modalCard.style.setProperty('border', '1px solid rgba(250, 204, 21, 0.28)', 'important');
             modalCard.style.setProperty('box-shadow', '0 30px 70px rgba(0, 0, 0, 0.85)', 'important');
             const header = modalCard.firstElementChild;
             if (header) {
-                header.style.setProperty('border-bottom', '1px solid rgba(255, 255, 255, 0.06)', 'important');
+                header.style.setProperty('border-bottom', '1px solid rgba(255, 255, 255, 0.08)', 'important');
                 header.querySelectorAll('img').forEach(img => {
                     img.style.setProperty('border', 'none', 'important');
                 });
