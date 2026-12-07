@@ -1885,12 +1885,59 @@ window.setRaffleVolume = function(val) {
 </script>
 
 <style>
-/* ปิดการกระพริบหัวข้อเพื่อให้สีสดชัดตลอดเวลา (ถ้าอยากให้กระพริบด้วย ลบ 5 บรรทัดนี้ออกได้ครับ) */
+/* แสงเงาวิ่งพาดหัวข้อ: เชียร์พรีเมียร์ลีก -> ปข.3 -> พฤศจิกายน 2569 */
 .blink-title, .blink-badge-red, .blink-badge-blue {
     animation: none !important;
     opacity: 1 !important;
     filter: none !important;
 }
+
+/* แสงวิ่งพาดเฉพาะเนื้อตัวอักษร "เชียร์พรีเมียร์ลีก" (ไม่ขึ้นเป็นกรอบสี่เหลี่ยม) */
+.blink-title > span:first-child {
+    background-image: linear-gradient(120deg, #ef4444 38%, #ffffff 50%, #ef4444 62%);
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent !important;
+    padding: 0.15em 0;
+    animation: textShimmerSweep 3.8s ease-in-out infinite;
+}
+.blink-title > span:last-child {
+    background-image: linear-gradient(120deg, #60a5fa 38%, #ffffff 50%, #60a5fa 62%);
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent !important;
+    padding: 0.15em 0;
+    animation: textShimmerSweep 3.8s ease-in-out infinite 0.15s;
+}
+@keyframes textShimmerSweep {
+    0% { background-position: 100% 0; }
+    38%, 100% { background-position: 0% 0; }
+}
+
+/* แสงวิ่งพาดแถบสี "ปข.3" และ "พฤศจิกายน 2569" */
+.blink-badge-red, .blink-badge-blue {
+    position: relative !important;
+    overflow: hidden !important;
+    vertical-align: -0.12em;
+}
+.blink-badge-red::after, .blink-badge-blue::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -130%;
+    width: 65%;
+    height: 100%;
+    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: skewX(-20deg);
+    animation: raffleSweep 3.8s ease-in-out infinite;
+    pointer-events: none;
+}
+.blink-badge-red::after { animation-delay: 0.45s; }
+.blink-badge-blue::after { animation-delay: 0.8s; }
 
 /* 1. แสงเงาวิ่งพาด (Shimmer Sweep) ทุก 3.8 วินาที */
 .raffle-shimmer {
