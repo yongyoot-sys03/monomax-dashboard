@@ -1327,8 +1327,12 @@
             document.getElementById('raffleSetupArea').classList.add('hidden');
             document.getElementById('raffleDisplayArea').classList.remove('hidden');
             document.getElementById('raffleDisplayArea').classList.add('flex');
-            
+
             const titleEl = document.getElementById('rafflePrizeTitle');
+            
+            <!-- กล่องแสดงภาพ Gift Card ตอนกำลังสุ่ม -->
+            <div id="rollingCardBox" class="mb-6 flex justify-center"></div>
+            
             titleEl.innerText = prizeLevel === 1 ? '🥇 กำลังสุ่มผู้โชคดี... รางวัลที่ 1' : `🥈 กำลังสุ่มผู้โชคดี... รางวัลที่ 2 (ลำดับที่ ${winners2.length + 1})`;
             titleEl.className = `text-xl md:text-3xl font-bold mb-6 drop-shadow-md z-10 transition-colors ${prizeLevel === 1 ? 'text-yellow-400' : 'text-slate-300'}`;
 
@@ -1664,8 +1668,6 @@
 <audio id="raffleBgm" src="./bombinsound-awards-ceremony-action-512488.mp3" loop></audio>
 
 <script>
-let lastVolume = 0.5; // จำระดับเสียงล่าสุดไว้ตอนกดปิด/เปิดจากไอคอน
-
 function setRaffleVolume(val) {
     const bgm = document.getElementById('raffleBgm');
     if (!bgm) return;
@@ -1680,18 +1682,59 @@ function setRaffleVolume(val) {
     }
 }
 
-function toggleMuteRaffle() {
-    const slider = document.getElementById('bgmVolume');
-    if (!slider) return;
+// แสดงภาพ Gift Card อัตโนมัติตอนหน้าจอกำลังสุ่มรายชื่อ
+function updateRollingGiftCard() {
+    const elements = document.querySelectorAll('h1, h2, h3, h4, p, div, span');
+    let target = null;
 
-    if (parseFloat(slider.value) > 0) {
-        slider.value = 0;
-        setRaffleVolume(0);
-    } else {
-        slider.value = lastVolume || 0.5;
-        setRaffleVolume(slider.value);
+    for (const el of elements) {
+        if (el.textContent.includes('กำลังสุ่มผู้โชคดี') && el.textContent.length < 120) {
+            target = el;
+        }
     }
+    if (!target) return;
+
+    while (target.parentElement && ['SPAN', 'B', 'STRONG'].includes(target.tagName)) {
+        target = target.parentElement;
+    }
+
+    const text = target.textContent;
+    const prizeType = text.includes('รางวัลที่ 1') ? '1' : (text.includes('รางวัลที่ 2') ? '2' : null);
+    if (!prizeType) return;
+
+    let cardBox = document.getElementById('rollingCardBox');
+    if (!cardBox) {
+        cardBox = document.createElement('div');
+        cardBox.id = 'rollingCardBox';
+        cardBox.className = 'w-full mb-6 flex justify-center';
+        target.parentNode.insertBefore(cardBox, target);
+    }
+
+    if (cardBox.dataset.prize === prizeType) return;
+    cardBox.dataset.prize = prizeType;
+
+    const isPrize1 = prizeType === '1';
+    const imgUrl = isPrize1
+        ? 'https://i.postimg.cc/FKDC5DcQ/S04193224c8f7449b80d8f637ea0c6962x.jpg'
+        : 'https://i.postimg.cc/hGpZWpxR/314-20240801195217-183961631034905143.jpg';
+    const glowStyle = isPrize1
+        ? 'border-yellow-400 shadow-[0_0_25px_rgba(250,204,21,0.6)]'
+        : 'border-sky-400 shadow-[0_0_25px_rgba(56,189,248,0.6)]';
+
+    cardBox.innerHTML = `
+        <div class="-rotate-3 transition-all duration-300" style="-webkit-box-reflect: below 4px linear-gradient(transparent 55%, rgba(255,255,255,0.28));">
+            <div class="relative overflow-hidden rounded-xl border-2 ${glowStyle}">
+                <img src="${imgUrl}" alt="Gift Card" class="h-24 md:h-28 object-contain block">
+                <div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/30 to-transparent -skew-x-12"></div>
+            </div>
+        </div>
+    `;
 }
+
+const raffleCardObserver = new MutationObserver(() => {
+    updateRollingGiftCard();
+});
+raffleCardObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
 </script>
 
 </body>
