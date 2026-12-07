@@ -1884,5 +1884,100 @@ window.setRaffleVolume = function(val) {
 })();
 </script>
 
+<script>
+(function() {
+    if (window.__raffleCleanStyleReady) return;
+    window.__raffleCleanStyleReady = true;
+
+    function cleanUpRaffleBorders() {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const btn1 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 1'));
+        const btn2 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 2'));
+        if (!btn1 || !btn2) return;
+
+        // 1. ถอดเส้นกรอบชั้นที่ 3 (กล่องดำด้านในที่ครอบรายชื่อ) ออกทั้งหมด
+        [btn1.previousElementSibling, btn2.previousElementSibling].forEach(listBox => {
+            if (!listBox || listBox.tagName !== 'DIV') return;
+            listBox.style.border = 'none';
+            listBox.style.background = 'rgba(2, 6, 23, 0.22)';
+            listBox.style.boxShadow = 'inset 0 2px 12px rgba(0, 0, 0, 0.25)';
+
+            // ลดความคมของเส้นกรอบรายชื่อรางวัลที่ 2 (1-10)
+            Array.from(listBox.querySelectorAll('div')).forEach(item => {
+                if (item.textContent.includes('ผู้โชคดีรางวัลที่ 1')) return;
+                if (getComputedStyle(item).borderWidth !== '0px') {
+                    item.style.borderColor = 'rgba(255, 255, 255, 0.06)';
+                    item.style.background = 'rgba(30, 41, 59, 0.45)';
+                }
+            });
+        });
+
+        // 2. เปลี่ยนกรอบฝั่งรางวัลที่ 1 และ 2 เป็นพื้นหลังกระจกใสขอบจางๆ
+        const getPanel = (btn, title) => {
+            let el = btn.parentElement;
+            while (el && el !== document.body && !el.textContent.includes(title)) {
+                el = el.parentElement;
+            }
+            return el;
+        };
+
+        const panel1 = getPanel(btn1, 'รางวัลที่ 1');
+        const panel2 = getPanel(btn2, 'รางวัลที่ 2');
+
+        if (panel1) {
+            panel1.style.border = '1px solid rgba(250, 204, 21, 0.22)';
+            panel1.style.background = 'rgba(15, 23, 42, 0.55)';
+        }
+        if (panel2) {
+            panel2.style.border = '1px solid rgba(148, 163, 184, 0.14)';
+            panel2.style.background = 'rgba(15, 23, 42, 0.55)';
+        }
+
+        // 3. ลดความหนาเส้นขอบหน้าต่างนอกสุด และเส้นคั่นหัวข้อ
+        const modalCard = panel1 ? panel1.closest('[class*="max-w-"]') : null;
+        if (modalCard) {
+            modalCard.style.border = '1px solid rgba(250, 204, 21, 0.25)';
+            modalCard.style.boxShadow = '0 25px 60px rgba(0, 0, 0, 0.75), 0 0 30px rgba(250, 204, 21, 0.08)';
+            const header = modalCard.firstElementChild;
+            if (header) header.style.borderBottomColor = 'rgba(255, 255, 255, 0.07)';
+        }
+
+        // 4. เปลี่ยนป้าย "ออกแล้ว" เป็นทรงแคปซูลไร้ขอบ
+        [panel1, panel2].forEach(panel => {
+            if (!panel) return;
+            panel.querySelectorAll('div, span').forEach(el => {
+                if (el.textContent.includes('ออกแล้ว:') && el.textContent.length < 25) {
+                    el.style.border = 'none';
+                    el.style.background = 'rgba(2, 6, 23, 0.55)';
+                    el.style.borderRadius = '9999px';
+                }
+            });
+        });
+
+        // 5. ทำให้กล่องชื่อผู้โชคดีรางวัลที่ 1 ดูนุ่มและลอยเด่น (แทนเส้นขอบแข็ง)
+        if (panel1) {
+            panel1.querySelectorAll('div, p, span').forEach(el => {
+                if (el.textContent.includes('ผู้โชคดีรางวัลที่ 1') && el.textContent.length < 60 && el.parentElement) {
+                    const card = el.parentElement;
+                    card.style.border = '1px solid rgba(250, 204, 21, 0.35)';
+                    card.style.background = 'linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(234, 179, 8, 0.03))';
+                    card.style.boxShadow = '0 8px 32px rgba(250, 204, 21, 0.12)';
+                }
+            });
+        }
+
+        // 6. เอาเส้นกรอบกล่องแถบปรับเสียงมุมขวาล่างออก
+        const volBox = document.getElementById('bgmVolume')?.parentElement;
+        if (volBox) {
+            volBox.style.border = 'none';
+            volBox.style.background = 'rgba(30, 41, 59, 0.5)';
+        }
+    }
+
+    cleanUpRaffleBorders();
+    new MutationObserver(cleanUpRaffleBorders).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
+
 </body>
 </html>
