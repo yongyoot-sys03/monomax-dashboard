@@ -1885,7 +1885,14 @@ window.setRaffleVolume = function(val) {
 </script>
 
 <style>
-/* 1. แสงเงาวิ่งพาดปุ่มและหน้าบัตร */
+/* ปิดการกระพริบหัวข้อเพื่อให้สีสดชัดตลอดเวลา (ถ้าอยากให้กระพริบด้วย ลบ 5 บรรทัดนี้ออกได้ครับ) */
+.blink-title, .blink-badge-red, .blink-badge-blue {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+}
+
+/* 1. แสงเงาวิ่งพาด (Shimmer Sweep) ทุก 3.8 วินาที */
 .raffle-shimmer {
     position: relative !important;
     overflow: hidden !important;
@@ -1894,22 +1901,29 @@ window.setRaffleVolume = function(val) {
     content: '';
     position: absolute;
     top: 0;
-    left: -120%;
+    left: -130%;
     width: 55%;
     height: 100%;
-    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    background: linear-gradient(120deg, transparent, rgba(255, 255, 255, 0.32), transparent);
     transform: skewX(-20deg);
-    animation: raffleSweep 3.5s ease-in-out infinite;
+    animation: raffleSweep 3.8s ease-in-out infinite;
     pointer-events: none;
 }
+.raffle-shimmer-delay::after {
+    animation-delay: 0.6s;
+}
 @keyframes raffleSweep {
-    0% { left: -120%; }
-    45%, 100% { left: 160%; }
+    0% { left: -130%; }
+    40%, 100% { left: 165%; }
 }
 
-/* 2. บัตร Gift Card ลอยขึ้น-ลงนุ่มๆ */
+/* 2. บัตร Gift Card ลอยเบาๆ (Soft Floating) หยุดนิ่งเมื่อชี้เมาส์ */
 .raffle-float {
     animation: raffleFloatY 3.6s ease-in-out infinite;
+    cursor: pointer;
+}
+.raffle-float-delay {
+    animation-delay: 0.9s;
 }
 .raffle-float:hover {
     animation-play-state: paused;
@@ -1919,33 +1933,14 @@ window.setRaffleVolume = function(val) {
     50% { translate: 0 -6px; }
 }
 
-/* 3. ข้อความรอสุ่มสว่าง-หรี่เบาๆ */
+/* 3. จังหวะหายใจตอนรอสุ่ม (Soft Pulse) */
 .raffle-soft-pulse {
-    animation: raffleSoftPulse 2.4s ease-in-out infinite;
+    animation: raffleSoftPulse 2.6s ease-in-out infinite;
 }
 @keyframes raffleSoftPulse {
-    0%, 100% { opacity: 0.4; }
+    0%, 100% { opacity: 0.35; }
     50% { opacity: 0.95; }
 }
-</style>
-
-<style>
-/* ตัวกระพริบเรืองแสงแบบไล่จังหวะ (เชียร์พรีเมียร์ลีก -> ปข.3 -> พฤศจิกายน 2569) */
-@keyframes blinkTitleGlow {
-    0%, 100% { opacity: 1; filter: brightness(1.25) drop-shadow(0 0 8px rgba(96, 165, 250, 0.75)); }
-    50% { opacity: 0.3; filter: brightness(0.85) drop-shadow(0 0 0 transparent); }
-}
-@keyframes blinkRedGlow {
-    0%, 100% { opacity: 1; box-shadow: 0 0 16px rgba(239, 68, 68, 0.95); filter: brightness(1.15); }
-    50% { opacity: 0.35; box-shadow: 0 0 0 transparent; filter: brightness(0.9); }
-}
-@keyframes blinkBlueGlow {
-    0%, 100% { opacity: 1; box-shadow: 0 0 16px rgba(59, 130, 246, 0.95); filter: brightness(1.15); }
-    50% { opacity: 0.35; box-shadow: 0 0 0 transparent; filter: brightness(0.9); }
-}
-.blink-title { animation: blinkTitleGlow 1.5s ease-in-out infinite; }
-.blink-badge-red { animation: blinkRedGlow 1.5s ease-in-out infinite 0.3s; }
-.blink-badge-blue { animation: blinkBlueGlow 1.5s ease-in-out infinite 0.6s; }
 </style>
 
 <script>
@@ -2050,9 +2045,54 @@ window.setRaffleVolume = function(val) {
             volBox.style.setProperty('box-shadow', 'none', 'important');
         }
     }
-
+    
     ultraCleanRaffleUI();
     new MutationObserver(ultraCleanRaffleUI).observe(document.body, { childList: true, subtree: true });
+})();
+
+    function applySmoothRaffleMotion() {
+        const buttons = Array.from(document.querySelectorAll('button'));
+
+        // แสงเงาวิ่งพาดปุ่ม "สุ่มรางวัลที่ 1" และ "สุ่มรางวัลที่ 2" (ไล่จังหวะซ้ายไปขวา)
+        const btn1 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 1'));
+        const btn2 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 2'));
+        if (btn1 && !btn1.classList.contains('raffle-shimmer')) {
+            btn1.classList.add('raffle-shimmer');
+        }
+        if (btn2 && !btn2.classList.contains('raffle-shimmer')) {
+            btn2.classList.add('raffle-shimmer', 'raffle-shimmer-delay');
+        }
+
+        // บัตร Gift Card 500 และ 100 ลอยเบาๆ + แสงวิ่งพาดหน้าบัตร
+        document.querySelectorAll('img[alt*="Gift Card"]').forEach(img => {
+            const innerCard = img.parentElement;
+            const outerCard = innerCard ? innerCard.parentElement : null;
+            const isCard100 = img.alt.includes('100') || img.src.includes('314-20240801195217');
+
+            if (innerCard && !innerCard.classList.contains('raffle-shimmer')) {
+                innerCard.classList.add('raffle-shimmer');
+                if (isCard100) innerCard.classList.add('raffle-shimmer-delay');
+            }
+            if (outerCard && !outerCard.classList.contains('raffle-float')) {
+                outerCard.classList.add('raffle-float');
+                if (isCard100) outerCard.classList.add('raffle-float-delay');
+            }
+        });
+
+        // ข้อความ "รอการสุ่มจับรางวัล..." ค่อยๆ สว่างและหรี่สลับกันช้าๆ
+        document.querySelectorAll('div, p, span').forEach(el => {
+            if (
+                el.children.length === 0 &&
+                el.textContent.includes('รอการสุ่มจับรางวัล') &&
+                !el.classList.contains('raffle-soft-pulse')
+            ) {
+                el.classList.add('raffle-soft-pulse');
+            }
+        });
+    }
+
+    applySmoothRaffleMotion();
+    new MutationObserver(applySmoothRaffleMotion).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 
