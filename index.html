@@ -1665,7 +1665,7 @@
 <audio id="raffleBgm" src="./bombinsound-awards-ceremony-action-512488.mp3" loop></audio>
 
 <script>
-function setRaffleVolume(val) {
+window.setRaffleVolume = function(val) {
     const bgm = document.getElementById('raffleBgm');
     if (!bgm) return;
 
@@ -1677,61 +1677,211 @@ function setRaffleVolume(val) {
     } else {
         bgm.pause();
     }
-}
+};
 
-// แสดงภาพ Gift Card อัตโนมัติตอนหน้าจอกำลังสุ่มรายชื่อ
-function updateRollingGiftCard() {
-    const elements = document.querySelectorAll('h1, h2, h3, h4, p, div, span');
-    let target = null;
+(function() {
+    if (window.__raffleEnhancerReady) return;
+    window.__raffleEnhancerReady = true;
 
-    for (const el of elements) {
-        if (el.textContent.includes('กำลังสุ่มผู้โชคดี') && el.textContent.length < 120) {
-            target = el;
+    // 1. ปิดเสียงเพลงอัตโนมัติเมื่อกดปุ่ม X ปิดหน้าต่างสุ่ม
+    document.addEventListener('click', (e) => {
+        if (e.target.closest('button[onclick*="closeRaffleModal"]')) {
+            const slider = document.getElementById('bgmVolume');
+            if (slider) slider.value = 0;
+            window.setRaffleVolume(0);
+        }
+    });
+
+    // 2. แสดงภาพ Gift Card ตอนกำลังสุ่ม (เพิ่มระยะเว้นเงาสะท้อน mb-12)
+    function updateRollingGiftCard() {
+        const elements = document.querySelectorAll('h1, h2, h3, h4, p, div, span');
+        let target = null;
+
+        for (const el of elements) {
+            if (el.textContent.includes('กำลังสุ่มผู้โชคดี') && el.textContent.length < 120) {
+                target = el;
+            }
+        }
+        if (!target || !target.parentNode) return;
+
+        while (target.parentElement && ['SPAN', 'B', 'STRONG'].includes(target.tagName)) {
+            target = target.parentElement;
+        }
+
+        const text = target.textContent;
+        const prizeType = text.includes('รางวัลที่ 1') ? '1' : (text.includes('รางวัลที่ 2') ? '2' : null);
+        if (!prizeType) return;
+
+        let cardBox = document.getElementById('rollingCardBox');
+        if (!cardBox) {
+            cardBox = document.createElement('div');
+            cardBox.id = 'rollingCardBox';
+            cardBox.className = 'w-full mb-12 flex justify-center';
+            target.parentNode.insertBefore(cardBox, target);
+        }
+
+        if (cardBox.dataset.prize === prizeType) return;
+        cardBox.dataset.prize = prizeType;
+
+        const isPrize1 = prizeType === '1';
+        const imgUrl = isPrize1
+            ? 'https://i.postimg.cc/FKDC5DcQ/S04193224c8f7449b80d8f637ea0c6962x.jpg'
+            : 'https://i.postimg.cc/hGpZWpxR/314-20240801195217-183961631034905143.jpg';
+        const glowStyle = isPrize1
+            ? 'border-yellow-400 shadow-[0_0_25px_rgba(250,204,21,0.6)]'
+            : 'border-sky-400 shadow-[0_0_25px_rgba(56,189,248,0.6)]';
+
+        cardBox.innerHTML = `
+            <div class="-rotate-3 transition-all duration-300" style="-webkit-box-reflect: below 4px linear-gradient(transparent 55%, rgba(255,255,255,0.28));">
+                <div class="relative overflow-hidden rounded-xl border-2 ${glowStyle}">
+                    <img src="${imgUrl}" alt="Gift Card" class="h-24 md:h-28 object-contain block">
+                    <div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/30 to-transparent -skew-x-12"></div>
+                </div>
+            </div>
+        `;
+    }
+
+    // 3. ขยายขนาดตัวอักษรรายชื่อผู้โชคดี เฉพาะรางวัลที่ 1
+    function enhancePrize1Winner() {
+        const nodes = document.querySelectorAll('div, p, span');
+        for (const el of nodes) {
+            if (
+                el.textContent.includes('ผู้โชคดีรางวัลที่ 1') &&
+                el.textContent.length < 60 &&
+                el.nextElementSibling &&
+                !el.nextElementSibling.textContent.includes('สุ่มรางวัล')
+            ) {
+                const nameEl = el.nextElementSibling;
+                if (nameEl.dataset.enlarged === '1') continue;
+
+                nameEl.dataset.enlarged = '1';
+                nameEl.style.fontSize = 'clamp(1.4rem, 2.2vw, 2rem)';
+                nameEl.style.lineHeight = '1.35';
+                nameEl.style.fontWeight = '800';
+                nameEl.style.color = '#fef08a';
+                nameEl.style.textShadow = '0 0 14px rgba(250, 204, 21, 0.45)';
+                nameEl.style.marginTop = '8px';
+
+                el.style.fontSize = '0.95rem';
+                if (el.parentElement) {
+                    el.parentElement.style.paddingTop = '22px';
+                    el.parentElement.style.paddingBottom = '22px';
+                }
+            }
         }
     }
-    if (!target) return;
 
-    while (target.parentElement && ['SPAN', 'B', 'STRONG'].includes(target.tagName)) {
-        target = target.parentElement;
+    // 4. ดึงรายชื่อและสร้างปุ่ม "คัดลอกรายชื่อ"
+    function collectWinnersText() {
+        const prize1 = [];
+        const nodes = document.querySelectorAll('div, p, span');
+        for (const el of nodes) {
+            if (
+                el.textContent.includes('ผู้โชคดีรางวัลที่ 1') &&
+                el.textContent.length < 60 &&
+                el.nextElementSibling
+            ) {
+                const name = el.nextElementSibling.innerText.replace(/\s+/g, ' ').trim();
+                if (name && !prize1.includes(name)) prize1.push(name);
+            }
+        }
+
+        const prize2 = [];
+        const btn2 = Array.from(document.querySelectorAll('button')).find(b =>
+            b.textContent.includes('สุ่มรางวัลที่ 2')
+        );
+        if (btn2 && btn2.previousElementSibling) {
+            let container = btn2.previousElementSibling;
+            if (!container.textContent.includes('รอการสุ่มจับรางวัล')) {
+                while (
+                    container.children.length === 1 &&
+                    container.children[0].children.length > 0 &&
+                    !container.children[0].hasAttribute('onclick') &&
+                    !/^\d+$/.test(container.children[0].children[0].textContent.trim())
+                ) {
+                    container = container.children[0];
+                }
+                for (const item of Array.from(container.children)) {
+                    const raw = item.innerText.replace(/\s+/g, ' ').trim();
+                    if (!raw || raw.includes('รอการสุ่มจับรางวัล')) continue;
+                    const cleaned = raw.replace(/^\d+\s*[.\-]?\s*/, '');
+                    if (cleaned) prize2.push(cleaned);
+                }
+            }
+        }
+
+        if (prize1.length === 0 && prize2.length === 0) return null;
+
+        let msg = '🎉 ประกาศรายชื่อผู้โชคดี เชียร์พรีเมียร์ลีกลุ้นรับโชคฯ กับ ปข.3\n';
+        msg += 'ประจำเดือนพฤศจิกายน 2569 (สถานะข้อมูล 8 ธันวาคม 2569)\n\n';
+
+        msg += '🥇 รางวัลที่ 1 : Gift card LOTUS มูลค่า 500 บาท (จำนวน 1 รางวัล)\n';
+        msg += prize1.length ? prize1.map((n, i) => `${i + 1}. ${n}`).join('\n') : '- ยังไม่ได้สุ่ม -';
+
+        msg += '\n\n🥈 รางวัลที่ 2 : Gift card LOTUS มูลค่า 100 บาท (จำนวน 10 รางวัล)\n';
+        msg += prize2.length ? prize2.map((n, i) => `${i + 1}. ${n}`).join('\n') : '- ยังไม่ได้สุ่ม -';
+
+        return msg;
     }
 
-    const text = target.textContent;
-    const prizeType = text.includes('รางวัลที่ 1') ? '1' : (text.includes('รางวัลที่ 2') ? '2' : null);
-    if (!prizeType) return;
+    function injectCopyButton() {
+        if (document.getElementById('copyWinnersBtn')) return;
+        const resetEl = Array.from(document.querySelectorAll('button, a')).find(el =>
+            el.textContent.includes('Reset Data') || el.textContent.includes('ล้างรายชื่อ')
+        );
+        if (!resetEl || !resetEl.parentNode) return;
 
-    let cardBox = document.getElementById('rollingCardBox');
-    if (!cardBox) {
-        cardBox = document.createElement('div');
-        cardBox.id = 'rollingCardBox';
-        cardBox.className = 'w-full mb-6 flex justify-center';
-        target.parentNode.insertBefore(cardBox, target);
+        const btn = document.createElement('button');
+        btn.id = 'copyWinnersBtn';
+        btn.type = 'button';
+        btn.className = 'bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold px-3.5 py-2 rounded-lg border border-emerald-400/50 shadow-md transition-all flex items-center gap-1.5 cursor-pointer';
+        btn.innerHTML = '📋 คัดลอกรายชื่อ';
+
+        btn.addEventListener('click', () => {
+            const text = collectWinnersText();
+            if (!text) {
+                btn.innerHTML = '⚠️ ยังไม่มีรายชื่อ';
+                setTimeout(() => { btn.innerHTML = '📋 คัดลอกรายชื่อ'; }, 2000);
+                return;
+            }
+
+            const onSuccess = () => {
+                btn.innerHTML = '✅ คัดลอกแล้ว!';
+                setTimeout(() => { btn.innerHTML = '📋 คัดลอกรายชื่อ'; }, 2500);
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(onSuccess).catch(() => fallbackCopy(text, onSuccess));
+            } else {
+                fallbackCopy(text, onSuccess);
+            }
+        });
+
+        resetEl.parentNode.insertBefore(btn, resetEl);
     }
 
-    if (cardBox.dataset.prize === prizeType) return;
-    cardBox.dataset.prize = prizeType;
+    function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        cb();
+    }
 
-    const isPrize1 = prizeType === '1';
-    const imgUrl = isPrize1
-        ? 'https://i.postimg.cc/FKDC5DcQ/S04193224c8f7449b80d8f637ea0c6962x.jpg'
-        : 'https://i.postimg.cc/hGpZWpxR/314-20240801195217-183961631034905143.jpg';
-    const glowStyle = isPrize1
-        ? 'border-yellow-400 shadow-[0_0_25px_rgba(250,204,21,0.6)]'
-        : 'border-sky-400 shadow-[0_0_25px_rgba(56,189,248,0.6)]';
+    function runAll() {
+        updateRollingGiftCard();
+        enhancePrize1Winner();
+        injectCopyButton();
+    }
 
-    cardBox.innerHTML = `
-        <div class="-rotate-3 transition-all duration-300" style="-webkit-box-reflect: below 4px linear-gradient(transparent 55%, rgba(255,255,255,0.28));">
-            <div class="relative overflow-hidden rounded-xl border-2 ${glowStyle}">
-                <img src="${imgUrl}" alt="Gift Card" class="h-24 md:h-28 object-contain block">
-                <div class="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/30 to-transparent -skew-x-12"></div>
-            </div>
-        </div>
-    `;
-}
-
-const raffleCardObserver = new MutationObserver(() => {
-    updateRollingGiftCard();
-});
-raffleCardObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+    runAll();
+    const observer = new MutationObserver(runAll);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+})();
 </script>
 
 </body>
