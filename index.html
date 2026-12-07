@@ -1548,8 +1548,8 @@
                 <div class="flex items-center gap-3 md:gap-4">
                     <img src="https://i.postimg.cc/kGxbtwDw/480939523-952543977058068-1004086044975536579-n.jpg" alt="Logo Left" class="h-14 md:h-20 object-contain bg-slate-100 rounded-xl p-1.5 border border-slate-600 shadow-md">
                     <h3 class="text-base sm:text-xl md:text-2xl font-black text-yellow-400 tracking-wide drop-shadow-sm leading-snug">
-                        ประกาศรายชื่อผู้โชคดี <span class="text-red-500">เชียร์</span><span class="text-blue-400">พรีเมียร์ลีก</span>ลุ้นรับโชคฯ กับ <span class="bg-red-600 text-white px-2 py-0.5 rounded-md shadow-sm inline-block leading-none">ปข.3</span><br>
-                        <span class="text-base sm:text-xl md:text-2xl text-yellow-500 inline-block mt-1">ประจำเดือน <span class="bg-blue-600 text-white px-2.5 py-0.5 rounded-md shadow-sm inline-block leading-none">พฤศจิกายน 2569</span></span><br>
+                        ประกาศรายชื่อผู้โชคดี <span class="blink-title inline-block"><span class="text-red-500">เชียร์</span><span class="text-blue-400">พรีเมียร์ลีก</span></span>ลุ้นรับโชคฯ กับ <span class="blink-badge-red bg-red-600 text-white px-2 py-0.5 rounded-md inline-block leading-none">ปข.3</span><br>
+                        <span class="text-base sm:text-xl md:text-2xl text-yellow-500 inline-block mt-1">ประจำเดือน <span class="blink-badge-blue bg-blue-600 text-white px-2.5 py-0.5 rounded-md inline-block leading-none">พฤศจิกายน 2569</span></span><br>
                         <span class="text-xs sm:text-sm text-slate-300 font-medium inline-block mt-1">(สถานะข้อมูล 8 ธันวาคม 2569)</span>
                     </h3>
                 </div>
@@ -1929,46 +1929,130 @@ window.setRaffleVolume = function(val) {
 }
 </style>
 
+<style>
+/* ตัวกระพริบเรืองแสงแบบไล่จังหวะ (เชียร์พรีเมียร์ลีก -> ปข.3 -> พฤศจิกายน 2569) */
+@keyframes blinkTitleGlow {
+    0%, 100% { opacity: 1; filter: brightness(1.25) drop-shadow(0 0 8px rgba(96, 165, 250, 0.75)); }
+    50% { opacity: 0.3; filter: brightness(0.85) drop-shadow(0 0 0 transparent); }
+}
+@keyframes blinkRedGlow {
+    0%, 100% { opacity: 1; box-shadow: 0 0 16px rgba(239, 68, 68, 0.95); filter: brightness(1.15); }
+    50% { opacity: 0.35; box-shadow: 0 0 0 transparent; filter: brightness(0.9); }
+}
+@keyframes blinkBlueGlow {
+    0%, 100% { opacity: 1; box-shadow: 0 0 16px rgba(59, 130, 246, 0.95); filter: brightness(1.15); }
+    50% { opacity: 0.35; box-shadow: 0 0 0 transparent; filter: brightness(0.9); }
+}
+.blink-title { animation: blinkTitleGlow 1.5s ease-in-out infinite; }
+.blink-badge-red { animation: blinkRedGlow 1.5s ease-in-out infinite 0.3s; }
+.blink-badge-blue { animation: blinkBlueGlow 1.5s ease-in-out infinite 0.6s; }
+</style>
+
 <script>
 (function() {
-    if (window.__raffleMotionReady) return;
-    window.__raffleMotionReady = true;
+    if (window.__raffleUltraCleanReady) return;
+    window.__raffleUltraCleanReady = true;
 
-    function applyRaffleAnimations() {
-        // แสงวิ่งบนปุ่มสุ่มรางวัลที่ 1
-        const btn1 = Array.from(document.querySelectorAll('button')).find(b =>
-            b.textContent.includes('สุ่มรางวัลที่ 1')
-        );
-        if (btn1 && !btn1.classList.contains('raffle-shimmer')) {
-            btn1.classList.add('raffle-shimmer');
+    function ultraCleanRaffleUI() {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const btn1 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 1'));
+        const btn2 = buttons.find(b => b.textContent.includes('สุ่มรางวัลที่ 2'));
+        if (!btn1 || !btn2) return;
+
+        // 1. ยุบกล่องดำชั้นใน (ช่องรายชื่อ) ให้โปร่งใสไร้ขอบ ตัดกรอบชั้นที่ 3 ออกทันที
+        [btn1.previousElementSibling, btn2.previousElementSibling].forEach(listBox => {
+            if (!listBox || listBox.tagName !== 'DIV') return;
+            listBox.style.setProperty('border', 'none', 'important');
+            listBox.style.setProperty('background', 'transparent', 'important');
+            listBox.style.setProperty('box-shadow', 'none', 'important');
+
+            // ปรับแถวรายชื่อรางวัลที่ 2 (1-10) เป็นแถบโปร่งแสงไร้เส้นกรอบ
+            Array.from(listBox.querySelectorAll('div')).forEach(item => {
+                if (item.textContent.includes('ผู้โชคดีรางวัลที่ 1')) return;
+                if (getComputedStyle(item).borderWidth !== '0px') {
+                    item.style.setProperty('border', 'none', 'important');
+                    item.style.setProperty('background', 'rgba(255, 255, 255, 0.05)', 'important');
+                }
+            });
+        });
+
+        // 2. ถอดเส้นกรอบรางวัลที่ 1 และ 2 เปลี่ยนเป็นโซนไล่สีอ่อนๆ แบบไร้ขอบ
+        const getPanel = (btn, otherTitle) => {
+            let el = btn.parentElement;
+            while (el && el !== document.body) {
+                if (el.textContent.includes('Gift card') && !el.textContent.includes(otherTitle)) {
+                    return el;
+                }
+                el = el.parentElement;
+            }
+            return null;
+        };
+
+        const panel1 = getPanel(btn1, 'รางวัลที่ 2');
+        const panel2 = getPanel(btn2, 'รางวัลที่ 1');
+
+        if (panel1) {
+            panel1.style.setProperty('border', 'none', 'important');
+            panel1.style.setProperty('background', 'linear-gradient(180deg, rgba(250, 204, 21, 0.08) 0%, rgba(15, 23, 42, 0.35) 100%)', 'important');
+            panel1.style.setProperty('box-shadow', 'none', 'important');
+        }
+        if (panel2) {
+            panel2.style.setProperty('border', 'none', 'important');
+            panel2.style.setProperty('background', 'linear-gradient(180deg, rgba(56, 189, 248, 0.07) 0%, rgba(15, 23, 42, 0.35) 100%)', 'important');
+            panel2.style.setProperty('box-shadow', 'none', 'important');
         }
 
-        // บัตร Gift Card ลอยเบาๆ + แสงพาดหน้าบัตร
-        document.querySelectorAll('img[alt*="Gift Card"]').forEach(img => {
-            const innerCard = img.parentElement;
-            const outerCard = innerCard ? innerCard.parentElement : null;
-            if (innerCard && !innerCard.classList.contains('raffle-shimmer')) {
-                innerCard.classList.add('raffle-shimmer');
+        // 3. เหลือกรอบนอกสุดเพียงชั้นเดียวแบบบางจาง + เงาลึก (เอาขอบโลโก้ออกด้วย)
+        const modalCard = panel1 ? panel1.closest('[class*="max-w-"]') : null;
+        if (modalCard) {
+            modalCard.style.setProperty('border', '1px solid rgba(255, 255, 255, 0.09)', 'important');
+            modalCard.style.setProperty('box-shadow', '0 30px 70px rgba(0, 0, 0, 0.85)', 'important');
+            const header = modalCard.firstElementChild;
+            if (header) {
+                header.style.setProperty('border-bottom', '1px solid rgba(255, 255, 255, 0.06)', 'important');
+                header.querySelectorAll('img').forEach(img => {
+                    img.style.setProperty('border', 'none', 'important');
+                });
             }
-            if (outerCard && !outerCard.classList.contains('raffle-float')) {
-                outerCard.classList.add('raffle-float');
-            }
+        }
+
+        // 4. ถอดเส้นกรอบป้าย "ออกแล้ว: 0/1" และ "0/10" (ใช้ .trim() กันช่องว่างบัง)
+        [panel1, panel2].forEach(panel => {
+            if (!panel) return;
+            panel.querySelectorAll('div, span, p').forEach(el => {
+                const txt = el.textContent.trim();
+                if (txt.startsWith('ออกแล้ว') && txt.length < 25) {
+                    el.style.setProperty('border', 'none', 'important');
+                    el.style.setProperty('box-shadow', 'none', 'important');
+                    el.style.setProperty('background', 'rgba(2, 6, 23, 0.45)', 'important');
+                    el.style.setProperty('border-radius', '9999px', 'important');
+                }
+            });
         });
 
-        // ข้อความ "รอการสุ่มจับรางวัล..." กระพริบจังหวะหายใจ
-        document.querySelectorAll('div, p, span').forEach(el => {
-            if (
-                el.children.length === 0 &&
-                el.textContent.includes('รอการสุ่มจับรางวัล') &&
-                !el.classList.contains('raffle-soft-pulse')
-            ) {
-                el.classList.add('raffle-soft-pulse');
-            }
-        });
+        // 5. การ์ดชื่อผู้โชคดีรางวัลที่ 1 ให้ลอยเด่นด้วยแสงทองแทนเส้นขอบแข็ง
+        if (panel1) {
+            panel1.querySelectorAll('div, p, span').forEach(el => {
+                if (el.textContent.trim().includes('ผู้โชคดีรางวัลที่ 1') && el.textContent.trim().length < 60 && el.parentElement) {
+                    const card = el.parentElement;
+                    card.style.setProperty('border', 'none', 'important');
+                    card.style.setProperty('background', 'linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(234, 179, 8, 0.04))', 'important');
+                    card.style.setProperty('box-shadow', '0 0 35px rgba(250, 204, 21, 0.16)', 'important');
+                }
+            });
+        }
+
+        // 6. ถอดกรอบกล่องแถบปรับเสียงมุมขวาล่าง เหลือแค่ตัวสไลเดอร์คลีนๆ
+        const volBox = document.getElementById('bgmVolume')?.parentElement;
+        if (volBox) {
+            volBox.style.setProperty('border', 'none', 'important');
+            volBox.style.setProperty('background', 'transparent', 'important');
+            volBox.style.setProperty('box-shadow', 'none', 'important');
+        }
     }
 
-    applyRaffleAnimations();
-    new MutationObserver(applyRaffleAnimations).observe(document.body, { childList: true, subtree: true });
+    ultraCleanRaffleUI();
+    new MutationObserver(ultraCleanRaffleUI).observe(document.body, { childList: true, subtree: true });
 })();
 </script>
 
