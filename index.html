@@ -1579,6 +1579,8 @@
             const [ticketPrefix, ticketNumStr] = pickedTicket.ticketId.split('-');
             const targetDigits = ticketNumStr.split('');
             const digitCount = targetDigits.length;
+            const lastIdx = digitCount - 1;
+            const targetLastNum = Number(targetDigits[lastIdx]);
 
             // เปลี่ยนหน้าจอเป็นโหมดวิ่งสุ่มหมายเลขสิทธิ์
             document.getElementById('raffleSetupArea').classList.add('hidden');
@@ -1600,7 +1602,38 @@
             const currentDigits = Array(digitCount).fill('0');
             renderSpinnerDigits(ticketPrefix, currentDigits, 0, prizeLevel);
 
-            // หมุนตัวเลขหลักที่ยังไม่ล็อกทุก 45ms
+            // จังหวะหน่วงความเร็วตามแรงเฉื่อย (Easing Curve) สำหรับหลักสุดท้าย (หน่วยมิลลิวินาที)
+            const firstLockMs = prizeLevel === 1 ? 1000 : 700;
+            const stepLockMs  = prizeLevel === 1 ? 800  : 500;
+            const slowDelays  = prizeLevel === 1
+                ? [65, 90, 120, 160, 210, 280, 380, 500, 650] // รางวัลที่ 1: ค่อยๆ ชะลอ 9 จังหวะ (~5.5 วิรวม)
+                : [60, 85, 120, 170, 240, 340, 480];          // รางวัลที่ 2: ค่อยๆ ชะลอ 7 จังหวะ (~3.6 วิรวม)
+
+            // ฟังก์ชันหมุนชะลอหลักสุดท้ายทีละแต้มจนลงล็อกเลขผู้โชคดี
+            function stepLastDigit(step) {
+                if (myToken !== raffleSpinToken) return;
+                const val = (targetLastNum - (slowDelays.length - 1 - step) + 100) % 10;
+                currentDigits[lastIdx] = String(val);
+
+                const isFinalLock = (step === slowDelays.length - 1);
+                if (isFinalLock) lockedCount = digitCount;
+
+                renderSpinnerDigits(ticketPrefix, currentDigits, lockedCount, prizeLevel);
+                playDigitSound(isFinalLock);
+
+                if (isFinalLock) {
+                    const revealTimer = setTimeout(() => {
+                        if (myToken !== raffleSpinToken) return;
+                        finishRaffle(pickedTicket, poolCountBefore);
+                    }, prizeLevel === 1 ? 500 : 400);
+                    raffleAnimTimers.push(revealTimer);
+                } else {
+                    const nextTimer = setTimeout(() => stepLastDigit(step + 1), slowDelays[step + 1]);
+                    raffleAnimTimers.push(nextTimer);
+                }
+            }
+
+            // หมุนเร็วหลักที่ยังไม่ล็อกทุก 45ms
             raffleInterval = setInterval(() => {
                 if (myToken !== raffleSpinToken) return;
                 for (let i = lockedCount; i < digitCount; i++) {
@@ -1610,9 +1643,9 @@
                 playDigitSound(false);
             }, 45);
 
-            // ล็อกตัวเลขทีละหลักจากซ้ายไปขวา (รวมประมาณ 4.2 วินาที)
-            for (let i = 0; i < digitCount; i++) {
-                const lockDelay = 1200 + (i * 850);
+            // ล็อกหลักที่ 1 ถึงรองสุดท้ายทีละหลัก แล้วส่งต่อให้หลักสุดท้ายค่อยๆ ชะลอหยุด
+            for (let i = 0; i < lastIdx; i++) {
+                const lockDelay = firstLockMs + (i * stepLockMs);
                 const t = setTimeout(() => {
                     if (myToken !== raffleSpinToken) return;
                     currentDigits[i] = targetDigits[i];
@@ -1620,13 +1653,12 @@
                     renderSpinnerDigits(ticketPrefix, currentDigits, lockedCount, prizeLevel);
                     playDigitSound(true);
 
-                    if (lockedCount === digitCount) {
+                    // เมื่อล็อกหลักรองสุดท้ายแล้ว หยุดการหมุนเร็วและเริ่มโหมดชะลอแรงเฉื่อยในหลักสุดท้าย
+                    if (i === lastIdx - 1) {
                         clearInterval(raffleInterval);
-                        const revealTimer = setTimeout(() => {
-                            if (myToken !== raffleSpinToken) return;
-                            finishRaffle(pickedTicket, poolCountBefore);
-                        }, 450);
-                        raffleAnimTimers.push(revealTimer);
+                        winnerEl.innerText = 'กำลังชะลอหยุดหลักสุดท้าย... ลุ้นผู้โชคดี!';
+                        const slowStartTimer = setTimeout(() => stepLastDigit(0), slowDelays[0]);
+                        raffleAnimTimers.push(slowStartTimer);
                     }
                 }, lockDelay);
                 raffleAnimTimers.push(t);
