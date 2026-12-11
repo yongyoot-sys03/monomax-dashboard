@@ -2297,11 +2297,15 @@ window.setRaffleVolume = function(val) {
             summaryEl.innerHTML = `<span class="text-slate-400 text-xs">กำลังซิงค์ฐานข้อมูลจาก Google Sheets...</span>`;
             return;
         }
+
+        const uniqueP1 = new Set(originalPool1.map(s => String(s).trim()).filter(Boolean)).size;
+        const uniqueP2 = new Set(originalPool2.map(s => String(s).trim()).filter(Boolean)).size;
+
         summaryEl.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap gap-3">
-                    <span class="text-yellow-300 font-semibold">🥇 สิทธิ์วงล้อที่ 1: ${originalPool1.length.toLocaleString()} สิทธิ์</span>
-                    <span class="text-sky-300 font-semibold">🥈 สิทธิ์วงล้อที่ 2: ${originalPool2.length.toLocaleString()} สิทธิ์</span>
+                    <span class="text-yellow-300 font-semibold">🥇 สิทธิ์วงล้อที่ 1: ${originalPool1.length.toLocaleString()} สิทธิ์ <span class="text-yellow-200/80 font-normal">(${uniqueP1.toLocaleString()} ราย)</span></span>
+                    <span class="text-sky-300 font-semibold">🥈 สิทธิ์วงล้อที่ 2: ${originalPool2.length.toLocaleString()} สิทธิ์ <span class="text-sky-200/80 font-normal">(${uniqueP2.toLocaleString()} ราย)</span></span>
                 </div>
                 <span class="font-mono text-[11px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/30" title="รหัสตรวจสอบความถูกต้องของชุดข้อมูล (SHA-256)">
                     🔒 SHA-256: ${dataFingerprint}
