@@ -648,6 +648,9 @@
                 if (resultData.raffle) {
                     rafflePool1 = resultData.raffle.prize1 || [];
                     rafflePool2 = resultData.raffle.prize2 || [];
+                    window.raffleRoundMonth = resultData.raffle.round || '';
+                    window.raffleStatusText = resultData.raffle.statusText || '';
+                    window.__raffleDataFetched = true;
                 }
                 
                 provSelect.innerHTML = '<option value="" disabled selected>-- เลือกกลุ่มหน่วยงาน --</option>';
@@ -2154,7 +2157,6 @@ window.setRaffleVolume = function(val) {
     let dataFingerprint = 'กำลังคำนวณ...';
     let dataLoaded = false;
 
-    // 1. คำนวณรหัส SHA-256 ยืนยันความถูกต้องของชุดข้อมูล
     async function computeDataHash(p1, p2) {
         const rawText = JSON.stringify({ p1, p2 });
         if (window.crypto && window.crypto.subtle) {
@@ -2169,21 +2171,55 @@ window.setRaffleVolume = function(val) {
         return 'VERIFIED-' + (p1.length + p2.length);
     }
 
-    // 2. เก็บภาพจำลองฐานข้อมูลต้นฉบับทันทีที่โหลดจาก Google Sheets เสร็จ (ก่อนมีการสับรายชื่อ)
+    // อัปเดตชื่อรอบเดือนและสถานะข้อมูลทั้งในหน้าต่างตรวจสอบสิทธิ์ + หน้าต่างสุ่มจับรางวัล
+    function syncRoundLabels() {
+        const round = (window.raffleRoundMonth || '').trim();
+        const status = (window.raffleStatusText || '').trim();
+        const nowText = 'ข้อมูลล่าสุด ณ ' + new Date().toLocaleDateString('th-TH', {
+            day: 'numeric', month: 'short', year: 'numeric'
+        }) + ' เวลา ' + new Date().toLocaleTimeString('th-TH', {
+            hour: '2-digit', minute: '2-digit'
+        }) + ' น.';
+
+        // 1. อัปเดตป้ายรอบเดือนในหน้าต่างตรวจสอบสิทธิ์
+        const badgeEl = document.getElementById('checkerRoundBadge');
+        if (badgeEl) {
+            badgeEl.textContent = round ? `📅 รอบเดือน ${round}` : '📅 รอบปัจจุบัน';
+        }
+        const subEl = document.getElementById('checkerSubtitle');
+        if (subEl) {
+            subEl.textContent = `ตรวจสอบจำนวนสิทธิ์และหมายเลขสิทธิ์ • ${status ? status.replace(/[()]/g, '') : nowText}`;
+        }
+
+        // 2. อัปเดตป้ายเดือนและสถานะข้อมูลบนหัวข้อหน้าต่างสุ่มจับรางวัลให้อัตโนมัติ
+        const raffleMonthBadge = document.querySelector('.blink-badge-blue');
+        if (raffleMonthBadge && round) {
+            raffleMonthBadge.textContent = round;
+            const headerH3 = raffleMonthBadge.closest('h3');
+            if (headerH3 && status) {
+                headerH3.querySelectorAll('span').forEach(sp => {
+                    if (sp.textContent.includes('สถานะข้อมูล')) {
+                        sp.textContent = status.startsWith('(') ? status : `(${status})`;
+                    }
+                });
+            }
+        }
+    }
+
     const pollTimer = setInterval(async () => {
         const p1 = (typeof rafflePool1 !== 'undefined' && Array.isArray(rafflePool1)) ? rafflePool1 : [];
         const p2 = (typeof rafflePool2 !== 'undefined' && Array.isArray(rafflePool2)) ? rafflePool2 : [];
-        if (p1.length > 0 || p2.length > 0) {
+        if (window.__raffleDataFetched || p1.length > 0 || p2.length > 0) {
             clearInterval(pollTimer);
             originalPool1 = [...p1];
             originalPool2 = [...p2];
             dataLoaded = true;
             dataFingerprint = await computeDataHash(originalPool1, originalPool2);
+            syncRoundLabels();
             updateModalSummary();
         }
     }, 400);
 
-    // แปลงลำดับสิทธิ์เป็นช่วงเลขที่อ่านง่าย เช่น P1-0001 – P1-0009
     function formatTicketRanges(indices, prefix) {
         if (!indices.length) return '';
         const pad = n => prefix + '-' + String(n).padStart(4, '0');
@@ -2203,7 +2239,6 @@ window.setRaffleVolume = function(val) {
         return ranges.join(', ');
     }
 
-    // ตัวจับคู่คำค้นหาอัจฉริยะ (รองรับพิมพ์ชื่อเต็มเทียบกับชื่อที่ติด **)
     function isEntryMatch(entryText, rawQuery) {
         const cleanedQuery = rawQuery
             .trim()
@@ -2240,21 +2275,18 @@ window.setRaffleVolume = function(val) {
 
     function searchEligibility(query) {
         const resultsMap = new Map();
-
         originalPool1.forEach((entry, idx) => {
             if (isEntryMatch(entry, query)) {
                 if (!resultsMap.has(entry)) resultsMap.set(entry, { name: entry, p1: [], p2: [] });
                 resultsMap.get(entry).p1.push(idx + 1);
             }
         });
-
         originalPool2.forEach((entry, idx) => {
             if (isEntryMatch(entry, query)) {
                 if (!resultsMap.has(entry)) resultsMap.set(entry, { name: entry, p1: [], p2: [] });
                 resultsMap.get(entry).p2.push(idx + 1);
             }
         });
-
         return Array.from(resultsMap.values());
     }
 
@@ -2262,7 +2294,7 @@ window.setRaffleVolume = function(val) {
         const summaryEl = document.getElementById('checkerSummaryBar');
         if (!summaryEl) return;
         if (!dataLoaded) {
-            summaryEl.innerHTML = `<span class="text-slate-400">กำลังซิงค์ฐานข้อมูลจาก Google Sheets...</span>`;
+            summaryEl.innerHTML = `<span class="text-slate-400 text-xs">กำลังซิงค์ฐานข้อมูลจาก Google Sheets...</span>`;
             return;
         }
         summaryEl.innerHTML = `
@@ -2340,11 +2372,9 @@ window.setRaffleVolume = function(val) {
         container.innerHTML = html;
     }
 
-    // 3. สร้างปุ่มลอย "🔍 ตรวจสอบสิทธิ์" และหน้าต่าง Modal
     function initCheckerUI() {
         if (document.getElementById('openCheckerBtn')) return;
 
-        // ปุ่มลอยวางเหนือปุ่ม "สุ่มจับรางวัล" มุมขวาล่าง
         const openBtn = document.createElement('button');
         openBtn.id = 'openCheckerBtn';
         openBtn.type = 'button';
@@ -2353,18 +2383,24 @@ window.setRaffleVolume = function(val) {
         openBtn.innerHTML = '<span>🔍</span><span>ตรวจสอบสิทธิ์</span>';
         document.body.appendChild(openBtn);
 
-        // หน้าต่าง Modal ค้นหาสิทธิ์
         const modal = document.createElement('div');
         modal.id = 'checkEligibilityModal';
         modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4';
         modal.innerHTML = `
             <div class="w-full max-w-2xl bg-slate-950 border border-sky-400/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/80">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/80 gap-3">
                     <div>
-                        <h3 class="text-lg font-black text-white">🔍 ตรวจสอบรายชื่อผู้ผ่านเกณฑ์รับสิทธิ์</h3>
-                        <p class="text-xs text-slate-400 mt-0.5">ตรวจสอบจำนวนสิทธิ์และหมายเลขสิทธิ์ประจำรอบก่อนการสุ่มจับรางวัล</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-lg font-black text-white">🔍 ตรวจสอบรายชื่อผู้ผ่านเกณฑ์รับสิทธิ์</h3>
+                            <span id="checkerRoundBadge" class="bg-blue-600 text-white text-xs font-bold px-2.5 py-0.5 rounded-md shadow-sm">
+                                📅 กำลังโหลดรอบเดือน...
+                            </span>
+                        </div>
+                        <p id="checkerSubtitle" class="text-xs text-slate-400 mt-1">
+                            ตรวจสอบจำนวนสิทธิ์และหมายเลขสิทธิ์ประจำรอบก่อนการสุ่มจับรางวัล
+                        </p>
                     </div>
-                    <button id="closeCheckerBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer">✕</button>
+                    <button id="closeCheckerBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer shrink-0">✕</button>
                 </div>
 
                 <div id="checkerSummaryBar" class="px-5 py-2.5 bg-slate-900/50 border-b border-slate-800/80"></div>
@@ -2401,6 +2437,7 @@ window.setRaffleVolume = function(val) {
         openBtn.addEventListener('click', () => {
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            syncRoundLabels();
             updateModalSummary();
             setTimeout(() => document.getElementById('checkerSearchInput')?.focus(), 100);
         });
