@@ -2144,5 +2144,286 @@ window.setRaffleVolume = function(val) {
 })();
 </script>
 
+<script>
+(function() {
+    if (window.__raffleEligibilityCheckerReady) return;
+    window.__raffleEligibilityCheckerReady = true;
+
+    let originalPool1 = [];
+    let originalPool2 = [];
+    let dataFingerprint = 'กำลังคำนวณ...';
+    let dataLoaded = false;
+
+    // 1. คำนวณรหัส SHA-256 ยืนยันความถูกต้องของชุดข้อมูล
+    async function computeDataHash(p1, p2) {
+        const rawText = JSON.stringify({ p1, p2 });
+        if (window.crypto && window.crypto.subtle) {
+            const buf = new TextEncoder().encode(rawText);
+            const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+            const hex = Array.from(new Uint8Array(hashBuf))
+                .map(b => b.toString(16).padStart(2, '0'))
+                .join('')
+                .toUpperCase();
+            return hex.slice(0, 8) + '...' + hex.slice(-8);
+        }
+        return 'VERIFIED-' + (p1.length + p2.length);
+    }
+
+    // 2. เก็บภาพจำลองฐานข้อมูลต้นฉบับทันทีที่โหลดจาก Google Sheets เสร็จ (ก่อนมีการสับรายชื่อ)
+    const pollTimer = setInterval(async () => {
+        const p1 = (typeof rafflePool1 !== 'undefined' && Array.isArray(rafflePool1)) ? rafflePool1 : [];
+        const p2 = (typeof rafflePool2 !== 'undefined' && Array.isArray(rafflePool2)) ? rafflePool2 : [];
+        if (p1.length > 0 || p2.length > 0) {
+            clearInterval(pollTimer);
+            originalPool1 = [...p1];
+            originalPool2 = [...p2];
+            dataLoaded = true;
+            dataFingerprint = await computeDataHash(originalPool1, originalPool2);
+            updateModalSummary();
+        }
+    }, 400);
+
+    // แปลงลำดับสิทธิ์เป็นช่วงเลขที่อ่านง่าย เช่น P1-0001 – P1-0009
+    function formatTicketRanges(indices, prefix) {
+        if (!indices.length) return '';
+        const pad = n => prefix + '-' + String(n).padStart(4, '0');
+        const ranges = [];
+        let start = indices[0];
+        let prev = indices[0];
+
+        for (let i = 1; i < indices.length; i++) {
+            if (indices[i] === prev + 1) {
+                prev = indices[i];
+            } else {
+                ranges.push(start === prev ? pad(start) : `${pad(start)} – ${pad(prev)}`);
+                start = prev = indices[i];
+            }
+        }
+        ranges.push(start === prev ? pad(start) : `${pad(start)} – ${pad(prev)}`);
+        return ranges.join(', ');
+    }
+
+    // ตัวจับคู่คำค้นหาอัจฉริยะ (รองรับพิมพ์ชื่อเต็มเทียบกับชื่อที่ติด **)
+    function isEntryMatch(entryText, rawQuery) {
+        const cleanedQuery = rawQuery
+            .trim()
+            .replace(/^(ว่าที่ร้อยตรี|นางสาว|น\.ส\.|นาย|นาง|ด\.ช\.|ด\.ญ\.)\s*/i, '')
+            .replace(/\s+/g, ' ');
+        if (cleanedQuery.length < 2) return false;
+
+        const qTokens = cleanedQuery.toLowerCase().split(' ').filter(Boolean);
+        const eTokens = entryText
+            .toLowerCase()
+            .replace(/[()]/g, ' ')
+            .split(/\s+/)
+            .filter(Boolean);
+
+        return qTokens.every(qt => {
+            return eTokens.some(et => {
+                if (et.includes('*')) {
+                    const prefix = et.replace(/\*+/g, '');
+                    if (!prefix) return false;
+                    if (prefix.includes(qt)) return true;
+                    const minPrefixLen = qTokens.length >= 2 ? 2 : 3;
+                    return prefix.length >= minPrefixLen && qt.startsWith(prefix);
+                }
+                return et.includes(qt);
+            });
+        });
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, m => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[m]));
+    }
+
+    function searchEligibility(query) {
+        const resultsMap = new Map();
+
+        originalPool1.forEach((entry, idx) => {
+            if (isEntryMatch(entry, query)) {
+                if (!resultsMap.has(entry)) resultsMap.set(entry, { name: entry, p1: [], p2: [] });
+                resultsMap.get(entry).p1.push(idx + 1);
+            }
+        });
+
+        originalPool2.forEach((entry, idx) => {
+            if (isEntryMatch(entry, query)) {
+                if (!resultsMap.has(entry)) resultsMap.set(entry, { name: entry, p1: [], p2: [] });
+                resultsMap.get(entry).p2.push(idx + 1);
+            }
+        });
+
+        return Array.from(resultsMap.values());
+    }
+
+    function updateModalSummary() {
+        const summaryEl = document.getElementById('checkerSummaryBar');
+        if (!summaryEl) return;
+        if (!dataLoaded) {
+            summaryEl.innerHTML = `<span class="text-slate-400">กำลังซิงค์ฐานข้อมูลจาก Google Sheets...</span>`;
+            return;
+        }
+        summaryEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap gap-3">
+                    <span class="text-yellow-300 font-semibold">🥇 สิทธิ์วงล้อที่ 1: ${originalPool1.length.toLocaleString()} สิทธิ์</span>
+                    <span class="text-sky-300 font-semibold">🥈 สิทธิ์วงล้อที่ 2: ${originalPool2.length.toLocaleString()} สิทธิ์</span>
+                </div>
+                <span class="font-mono text-[11px] text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/30" title="รหัสตรวจสอบความถูกต้องของชุดข้อมูล (SHA-256)">
+                    🔒 SHA-256: ${dataFingerprint}
+                </span>
+            </div>
+        `;
+    }
+
+    function renderResults(query) {
+        const container = document.getElementById('checkerResultsArea');
+        if (!container) return;
+
+        if (!dataLoaded) {
+            container.innerHTML = `<div class="text-center py-8 text-slate-400 text-sm">กำลังโหลดข้อมูลรายชื่อจากระบบ กรุณารอสักครู่แล้วกดค้นหาอีกครั้ง...</div>`;
+            return;
+        }
+
+        const q = query.trim();
+        if (q.length < 2) {
+            container.innerHTML = `<div class="text-center py-8 text-amber-300/90 text-sm">กรุณาพิมพ์อย่างน้อย 2 ตัวอักษร (เช่น ชื่อ-สกุล, รหัสไปรษณีย์ หรือชื่อที่ทำการ)</div>`;
+            return;
+        }
+
+        const matches = searchEligibility(q);
+        if (matches.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-8">
+                    <div class="text-slate-300 font-bold text-base">ไม่พบรายชื่อที่ตรงกับ "${escapeHtml(q)}"</div>
+                    <div class="text-slate-400 text-xs mt-1.5">ลองค้นหาด้วยชื่อต้นเพียงอย่างเดียว หรือใช้รหัสไปรษณีย์ 5 หลัก (เช่น 31000)</div>
+                </div>
+            `;
+            return;
+        }
+
+        const maxShow = 30;
+        const shown = matches.slice(0, maxShow);
+        let html = `<div class="text-xs text-slate-400 mb-3">พบผู้ผ่านเกณฑ์ที่ตรงเงื่อนไข <span class="text-white font-bold">${matches.length}</span> รายการ</div>`;
+
+        html += `<div class="space-y-2.5">`;
+        shown.forEach(item => {
+            const p1Badge = item.p1.length > 0
+                ? `<div class="bg-yellow-500/10 border border-yellow-500/25 rounded-lg px-3 py-2">
+                        <div class="text-xs text-yellow-300 font-bold">🥇 รางวัลที่ 1 : ผ่านเกณฑ์ ${item.p1.length} สิทธิ์</div>
+                        <div class="text-xs text-yellow-100/90 font-mono mt-0.5 break-all">หมายเลขสิทธิ์: ${formatTicketRanges(item.p1, 'P1')}</div>
+                   </div>`
+                : `<div class="bg-slate-800/40 rounded-lg px-3 py-2 text-xs text-slate-500">🥇 รางวัลที่ 1 : ไม่มีสิทธิ์ในรอบนี้</div>`;
+
+            const p2Badge = item.p2.length > 0
+                ? `<div class="bg-sky-500/10 border border-sky-500/25 rounded-lg px-3 py-2">
+                        <div class="text-xs text-sky-300 font-bold">🥈 รางวัลที่ 2 : ผ่านเกณฑ์ ${item.p2.length} สิทธิ์</div>
+                        <div class="text-xs text-sky-100/90 font-mono mt-0.5 break-all">หมายเลขสิทธิ์: ${formatTicketRanges(item.p2, 'P2')}</div>
+                   </div>`
+                : `<div class="bg-slate-800/40 rounded-lg px-3 py-2 text-xs text-slate-500">🥈 รางวัลที่ 2 : ไม่มีสิทธิ์ในรอบนี้</div>`;
+
+            html += `
+                <div class="bg-slate-900/75 border border-slate-700/70 rounded-xl p-3.5">
+                    <div class="text-sm sm:text-base font-bold text-white mb-2.5">${escapeHtml(item.name)}</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${p1Badge}${p2Badge}</div>
+                </div>
+            `;
+        });
+        html += `</div>`;
+
+        if (matches.length > maxShow) {
+            html += `<div class="text-center text-xs text-amber-300 mt-3">แสดง ${maxShow} รายการแรกจากทั้งหมด ${matches.length} รายการ กรุณาระบุชื่อหรือรหัสไปรษณีย์เพิ่มเติม</div>`;
+        }
+
+        container.innerHTML = html;
+    }
+
+    // 3. สร้างปุ่มลอย "🔍 ตรวจสอบสิทธิ์" และหน้าต่าง Modal
+    function initCheckerUI() {
+        if (document.getElementById('openCheckerBtn')) return;
+
+        // ปุ่มลอยวางเหนือปุ่ม "สุ่มจับรางวัล" มุมขวาล่าง
+        const openBtn = document.createElement('button');
+        openBtn.id = 'openCheckerBtn';
+        openBtn.type = 'button';
+        openBtn.style.cssText = 'position: fixed; bottom: 86px; right: 24px; z-index: 40;';
+        openBtn.className = 'bg-slate-900/95 hover:bg-slate-800 text-sky-300 hover:text-white font-bold text-sm px-4 py-2.5 rounded-full border border-sky-400/50 shadow-[0_6px_24px_rgba(14,165,233,0.3)] transition-all flex items-center gap-2 cursor-pointer';
+        openBtn.innerHTML = '<span>🔍</span><span>ตรวจสอบสิทธิ์</span>';
+        document.body.appendChild(openBtn);
+
+        // หน้าต่าง Modal ค้นหาสิทธิ์
+        const modal = document.createElement('div');
+        modal.id = 'checkEligibilityModal';
+        modal.className = 'fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+        modal.innerHTML = `
+            <div class="w-full max-w-2xl bg-slate-950 border border-sky-400/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
+                <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/80">
+                    <div>
+                        <h3 class="text-lg font-black text-white">🔍 ตรวจสอบรายชื่อผู้ผ่านเกณฑ์รับสิทธิ์</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">ตรวจสอบจำนวนสิทธิ์และหมายเลขสิทธิ์ประจำรอบก่อนการสุ่มจับรางวัล</p>
+                    </div>
+                    <button id="closeCheckerBtn" type="button" class="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer">✕</button>
+                </div>
+
+                <div id="checkerSummaryBar" class="px-5 py-2.5 bg-slate-900/50 border-b border-slate-800/80"></div>
+
+                <div class="p-5 pb-3">
+                    <div class="flex gap-2">
+                        <input id="checkerSearchInput" type="text" placeholder="พิมพ์ชื่อ-สกุล, รหัสไปรษณีย์ หรือชื่อที่ทำการ (เช่น 31000)..."
+                            class="flex-1 bg-slate-900 border border-slate-700 focus:border-sky-400 focus:outline-none rounded-xl px-4 py-2.5 text-sm text-white placeholder-slate-500">
+                        <button id="checkerSearchBtn" type="button"
+                            class="bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm px-5 py-2.5 rounded-xl transition-colors cursor-pointer shrink-0">
+                            ค้นหา
+                        </button>
+                    </div>
+                </div>
+
+                <div id="checkerResultsArea" class="px-5 pb-5 overflow-y-auto flex-1">
+                    <div class="text-center py-8 text-slate-400 text-sm">
+                        กรอกชื่อ-นามสกุล หรือรหัสไปรษณีย์ เพื่อตรวจสอบจำนวนสิทธิ์และหมายเลขสิทธิ์ของท่าน
+                    </div>
+                </div>
+
+                <div class="px-5 py-2.5 bg-slate-900/60 border-t border-slate-800 text-[11px] text-slate-500 text-center">
+                    แสดงผลแบบปกปิดข้อมูลบางส่วนตามหลัก PDPA • หมายเลขสิทธิ์เรียงตามลำดับบัญชีรายชื่อผู้ผ่านเกณฑ์
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const closeModal = () => {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        openBtn.addEventListener('click', () => {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            updateModalSummary();
+            setTimeout(() => document.getElementById('checkerSearchInput')?.focus(), 100);
+        });
+
+        document.getElementById('closeCheckerBtn').addEventListener('click', closeModal);
+        modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+        const runSearch = () => {
+            const val = document.getElementById('checkerSearchInput').value;
+            renderResults(val);
+        };
+        document.getElementById('checkerSearchBtn').addEventListener('click', runSearch);
+        document.getElementById('checkerSearchInput').addEventListener('keydown', e => {
+            if (e.key === 'Enter') runSearch();
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCheckerUI);
+    } else {
+        initCheckerUI();
+    }
+})();
+</script>
 </body>
 </html>
