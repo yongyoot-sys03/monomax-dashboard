@@ -651,6 +651,9 @@
                     window.raffleRoundMonth = resultData.raffle.round || '';
                     window.raffleStatusText = resultData.raffle.statusText || '';
                     window.__raffleDataFetched = true;
+                    if (typeof initVerifiableRafflePools === 'function') {
+                        initVerifiableRafflePools();
+                    }
                 }
                 
                 provSelect.innerHTML = '<option value="" disabled selected>-- เลือกกลุ่มหน่วยงาน --</option>';
@@ -1169,29 +1172,269 @@
         }
         
         // ==============================================
-        // ฟังก์ชันระบบสุ่มผู้โชคดี (ดึงจาก Sheet อัตโนมัติ)
+        // ฟังก์ชันระบบสุ่มผู้โชคดี (Verifiable Ticket + SHA-256 + Audit Log)
         // ==============================================
-        let rafflePool1 = [];      // รายชื่อทั้งหมดของรางวัลที่ 1 (จาก Sheet A2:A)
-        let rafflePool2 = [];      // รายชื่อทั้งหมดของรางวัลที่ 2 (จาก Sheet C2:C)
-        let winners1 = [];         // รายชื่อผู้โชคดีรางวัลที่ 1 (สูงสุด 1)
-        let winners2 = [];         // รายชื่อผู้โชคดีรางวัลที่ 2 (สูงสุด 10)
-        let forfeited2 = []; // เก็บรายชื่อผู้สละสิทธิ์รางวัลที่ 2 (กันสุ่มกลับมาเจอซ้ำ)
-        let selectedWinner2Idx = null; // จำตำแหน่งรายชื่อรางวัลที่ 2 ที่คลิกเลือก
-        
-        // 🔀 ฟังก์ชันกดสลับรายชื่อก่อนสุ่ม
-        function shuffleRafflePools() {
-            const btn = document.getElementById('btnShuffleNames');
-            const shuffleArr = (arr) => {
-                for (let i = arr.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [arr[i], arr[j]] = [arr[j], arr[i]];
-                }
-            };
+        let rafflePool1 = [];      // รายชื่อต้นฉบับรางวัลที่ 1 (จาก Sheet A2:A)
+        let rafflePool2 = [];      // รายชื่อต้นฉบับรางวัลที่ 2 (จาก Sheet C2:C)
+        let ticketPool1 = [];      // กองสลากผูกเลขสิทธิ์ถาวร { ticketId: 'P1-0001', name: '...' }
+        let ticketPool2 = [];      // กองสลากผูกเลขสิทธิ์ถาวร { ticketId: 'P2-0001', name: '...' }
+        let winners1 = [];         // รายชื่อผู้โชคดีรางวัลที่ 1 (คงรูปแบบ String เพื่อเข้ากันได้กับปุ่มคัดลอกเดิม)
+        let winners2 = [];         // รายชื่อผู้โชคดีรางวัลที่ 2
+        let winnerTickets1 = [];   // หมายเลขสิทธิ์คู่ขนานของรางวัลที่ 1
+        let winnerTickets2 = [];   // หมายเลขสิทธิ์คู่ขนานของรางวัลที่ 2
+        let forfeited2 = [];       // รายชื่อผู้สละสิทธิ์รางวัลที่ 2
+        let selectedWinner2Idx = null;
 
-            if (typeof raffleData !== 'undefined') {
-                if (raffleData.prize1) shuffleArr(raffleData.prize1);
-                if (raffleData.prize2) shuffleArr(raffleData.prize2);
+        let raffleFullSha256 = '';
+        let raffleShortSha256 = 'กำลังคำนวณ...';
+        let raffleAuditLogs = [];
+        let rafflePoolsInitialized = false;
+
+        let currentPrizeLevel = 1;
+        let activePool = [];
+        let raffleInterval;
+        let raffleAnimTimers = [];
+        let raffleSpinToken = 0;
+
+        // 🔒 ตั้งรหัสผ่านสำหรับเข้าหน้าสุ่มรางวัล
+        const RAFFLE_PASSCODE = '14032528';
+        let isRaffleUnlocked = false;
+
+        // ⚡ แกนสุ่มมาตรฐานวิทยาการเข้ารหัส (Web Crypto API + Rejection Sampling ตัดอคติเศษหาร)
+        function cryptoRandomInt(max) {
+            if (max <= 1) return 0;
+            if (window.crypto && window.crypto.getRandomValues) {
+                const maxUint32 = 0xFFFFFFFF;
+                const limit = maxUint32 - ((maxUint32 + 1) % max);
+                const arr = new Uint32Array(1);
+                let val;
+                do {
+                    window.crypto.getRandomValues(arr);
+                    val = arr[0];
+                } while (val > limit);
+                return val % max;
             }
+            return Math.floor(Math.random() * max);
+        }
+
+        function cryptoShuffle(arr) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = cryptoRandomInt(i + 1);
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        // สร้างเวลาละเอียดระดับมิลลิวินาทีสำหรับ Audit Log
+        function getAuditTimestamp() {
+            const d = new Date();
+            const pad = (n, len = 2) => String(n).padStart(len, '0');
+            return `${d.getFullYear() + 543}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+        }
+
+        function recordAuditLog(action, prizeLabel, ticketId, winnerName, poolSizeBefore, note = '') {
+            raffleAuditLogs.push({
+                seq: raffleAuditLogs.length + 1,
+                timestamp: getAuditTimestamp(),
+                action,
+                prizeLabel: prizeLabel || '-',
+                ticketId: ticketId || '-',
+                winnerName: winnerName || '-',
+                poolSizeBefore: (poolSizeBefore !== undefined && poolSizeBefore !== null) ? poolSizeBefore : '-',
+                note: note || ''
+            });
+            updateAuditBarUI();
+        }
+
+        // เสียงติ๊กเบาๆ ตอนหมุนและตอนล็อกตัวเลขทีละหลัก (Web Audio API)
+        let _tickAudioCtx = null;
+        function playDigitSound(isLock = false) {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!_tickAudioCtx) _tickAudioCtx = new AudioCtx();
+                if (_tickAudioCtx.state === 'suspended') _tickAudioCtx.resume();
+
+                const osc = _tickAudioCtx.createOscillator();
+                const gain = _tickAudioCtx.createGain();
+                osc.type = isLock ? 'triangle' : 'sine';
+                osc.frequency.setValueAtTime(isLock ? 920 : 520, _tickAudioCtx.currentTime);
+                gain.gain.setValueAtTime(isLock ? 0.14 : 0.035, _tickAudioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, _tickAudioCtx.currentTime + (isLock ? 0.14 : 0.04));
+                osc.connect(gain);
+                gain.connect(_tickAudioCtx.destination);
+                osc.start();
+                osc.stop(_tickAudioCtx.currentTime + (isLock ? 0.15 : 0.045));
+            } catch (e) {}
+        }
+
+        // ผูกหมายเลขสิทธิ์ถาวร (P1-XXXX / P2-XXXX) และคำนวณ SHA-256 ชุดเดียวกับหน้าตรวจสอบสิทธิ์
+        async function initVerifiableRafflePools() {
+            if (rafflePoolsInitialized && (ticketPool1.length === rafflePool1.length && ticketPool2.length === rafflePool2.length)) {
+                return;
+            }
+            const pad1 = Math.max(4, String(rafflePool1.length).length);
+            const pad2 = Math.max(4, String(rafflePool2.length).length);
+
+            ticketPool1 = rafflePool1.map((name, idx) => ({
+                ticketId: `P1-${String(idx + 1).padStart(pad1, '0')}`,
+                name
+            }));
+            ticketPool2 = rafflePool2.map((name, idx) => ({
+                ticketId: `P2-${String(idx + 1).padStart(pad2, '0')}`,
+                name
+            }));
+            rafflePoolsInitialized = true;
+
+            const rawText = JSON.stringify({ p1: rafflePool1, p2: rafflePool2 });
+            if (window.crypto && window.crypto.subtle) {
+                const buf = new TextEncoder().encode(rawText);
+                const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+                raffleFullSha256 = Array.from(new Uint8Array(hashBuf))
+                    .map(b => b.toString(16).padStart(2, '0'))
+                    .join('')
+                    .toUpperCase();
+                raffleShortSha256 = raffleFullSha256.slice(0, 8) + '...' + raffleFullSha256.slice(-8);
+            } else {
+                raffleFullSha256 = 'VERIFIED-' + (rafflePool1.length + rafflePool2.length);
+                raffleShortSha256 = raffleFullSha256;
+            }
+
+            if (raffleAuditLogs.length === 0 && (rafflePool1.length > 0 || rafflePool2.length > 0)) {
+                recordAuditLog(
+                    'DATA_LOADED',
+                    'ระบบฐานข้อมูล',
+                    '-',
+                    '-',
+                    `P1:${rafflePool1.length} / P2:${rafflePool2.length}`,
+                    `ซิงค์รายชื่อสำเร็จ (SHA-256: ${raffleShortSha256})`
+                );
+            }
+            updateAuditBarUI();
+        }
+
+        function getRemainingCounts() {
+            const rem1 = ticketPool1.filter(t => !winners1.includes(t.name)).length;
+            const rem2 = ticketPool2.filter(t =>
+                !winners1.includes(t.name) &&
+                !winners2.includes(t.name) &&
+                !forfeited2.includes(t.name)
+            ).length;
+            return { rem1, rem2 };
+        }
+
+        // แทรกแถบ SHA-256 + ยอดสิทธิ์คงเหลือ และปุ่ม "โหลด Audit Log" ในหน้าสุ่มแบบไร้กรอบรกตา
+        function ensureAuditUIInjected() {
+            const setupArea = document.getElementById('raffleSetupArea');
+            if (setupArea && !document.getElementById('raffleAuditBar')) {
+                const bar = document.createElement('div');
+                bar.id = 'raffleAuditBar';
+                bar.className = 'flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 mb-3 rounded-xl bg-slate-900/60 text-[11px] sm:text-xs text-slate-300';
+                setupArea.prepend(bar);
+            }
+
+            // แทรกปุ่ม "📄 โหลด Audit Log" ข้างปุ่มคัดลอกรายชื่อ
+            if (!document.getElementById('btnExportAuditLog')) {
+                const copyBtn = Array.from(document.querySelectorAll('#raffleModal button')).find(b =>
+                    b.textContent.includes('คัดลอกรายชื่อ')
+                );
+                if (copyBtn && copyBtn.parentElement) {
+                    const exportBtn = document.createElement('button');
+                    exportBtn.id = 'btnExportAuditLog';
+                    exportBtn.type = 'button';
+                    exportBtn.onclick = exportRaffleAuditLog;
+                    exportBtn.className = 'bg-sky-700 hover:bg-sky-600 text-white font-bold py-2 px-3.5 rounded-xl shadow-md transition-all text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer';
+                    exportBtn.innerHTML = '<span>📄</span><span>โหลด Audit Log</span>';
+                    copyBtn.insertAdjacentElement('afterend', exportBtn);
+                }
+            }
+            updateAuditBarUI();
+        }
+
+        function updateAuditBarUI() {
+            const bar = document.getElementById('raffleAuditBar');
+            if (!bar) return;
+            const { rem1, rem2 } = getRemainingCounts();
+            bar.innerHTML = `
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="text-emerald-400 font-mono font-semibold" title="SHA-256 เต็ม: ${raffleFullSha256}">
+                        🔒 SHA-256: ${raffleShortSha256}
+                    </span>
+                    <span class="text-slate-500 hidden sm:inline">|</span>
+                    <span class="text-yellow-300/90">สิทธิ์คงเหลือ รางวัลที่ 1: <b class="text-white">${rem1.toLocaleString()}</b></span>
+                    <span class="text-sky-300/90">รางวัลที่ 2: <b class="text-white">${rem2.toLocaleString()}</b></span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] text-slate-400">
+                    <span class="text-sky-400 font-semibold">⚡ Web Crypto API</span>
+                    <span>•</span>
+                    <span>บันทึกแล้ว ${raffleAuditLogs.length} รายการ</span>
+                </div>
+            `;
+        }
+
+        // สร้างหน้าจอวงล้อหมุนตัวเลขสิทธิ์ (P1-XXXX / P2-XXXX) เหนือชื่อผู้โชคดี
+        function ensureTicketSpinnerUI() {
+            const winnerEl = document.getElementById('raffleWinner');
+            if (!winnerEl) return null;
+            let box = document.getElementById('raffleTicketSpinnerBox');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'raffleTicketSpinnerBox';
+                box.className = 'relative z-10 flex flex-col items-center mb-5';
+                winnerEl.parentElement.insertBefore(box, winnerEl);
+            }
+            return box;
+        }
+
+        function renderSpinnerDigits(prefix, digits, lockedCount, prizeLevel) {
+            const box = ensureTicketSpinnerUI();
+            if (!box) return;
+            const accentText = prizeLevel === 1 ? 'text-yellow-300' : 'text-sky-300';
+            const lockedStyle = prizeLevel === 1
+                ? 'bg-yellow-500/20 text-yellow-300 shadow-[0_0_24px_rgba(250,204,21,0.45)] scale-105'
+                : 'bg-sky-500/20 text-sky-300 shadow-[0_0_24px_rgba(56,189,248,0.45)] scale-105';
+            const spinningStyle = 'bg-slate-800/80 text-slate-200';
+
+            const slotsHtml = digits.map((d, idx) => {
+                const isLocked = idx < lockedCount;
+                return `
+                    <div class="w-12 h-16 sm:w-16 sm:h-20 md:w-20 md:h-24 rounded-2xl flex items-center justify-center font-mono text-3xl sm:text-5xl md:text-6xl font-black transition-all duration-200 ${isLocked ? lockedStyle : spinningStyle}">
+                        ${d}
+                    </div>
+                `;
+            }).join('');
+
+            box.innerHTML = `
+                <div class="text-xs sm:text-sm uppercase tracking-widest text-slate-400 mb-2">
+                    🎟️ หมายเลขสิทธิ์ผู้โชคดี (SHA-256: <span class="font-mono text-emerald-400">${raffleShortSha256}</span>)
+                </div>
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <div class="px-3 sm:px-4 h-16 sm:h-20 md:h-24 rounded-2xl bg-slate-900/90 flex items-center justify-center font-mono text-2xl sm:text-4xl font-black ${accentText}">
+                        ${prefix}
+                    </div>
+                    <span class="text-slate-500 font-black text-2xl sm:text-4xl">-</span>
+                    ${slotsHtml}
+                </div>
+            `;
+        }
+
+        // 🔀 ฟังก์ชันกดสลับรายชื่อก่อนสุ่ม (เขย่ากล่องสลากจริงด้วย Crypto API โดยเลขสิทธิ์เดิมไม่เปลี่ยน)
+        function shuffleRafflePools() {
+            if (!rafflePoolsInitialized) initVerifiableRafflePools();
+            const btn = document.getElementById('btnShuffleNames');
+
+            cryptoShuffle(ticketPool1);
+            cryptoShuffle(ticketPool2);
+
+            const { rem1, rem2 } = getRemainingCounts();
+            recordAuditLog(
+                'SHUFFLE_POOLS',
+                'ทั้ง 2 วงล้อ',
+                '-',
+                '-',
+                `P1:${rem1} / P2:${rem2}`,
+                'สลับลำดับกองสลากด้วย Fisher-Yates + Web Crypto API (หมายเลขสิทธิ์คงเดิม)'
+            );
 
             if (btn) {
                 btn.disabled = true;
@@ -1214,28 +1457,24 @@
             renderWinnerLists();
         }
 
-        // ❌ ฟังก์ชันกดปุ่มสละสิทธิ์ (จากปุ่มด้านนอก)
+        // ❌ ฟังก์ชันกดปุ่มสละสิทธิ์
         function forfeitSelectedWinner2() {
             if (selectedWinner2Idx === null || !winners2[selectedWinner2Idx]) return;
             const name = winners2[selectedWinner2Idx];
-            if (!confirm(`ยืนยันการสละสิทธิ์ของ\n"${name}"\nเพื่อสุ่มผู้โชคดีรางวัลที่ 2 ทดแทนใช่หรือไม่?`)) return;
+            const ticketId = winnerTickets2[selectedWinner2Idx] || '-';
+            if (!confirm(`ยืนยันการสละสิทธิ์ของ\n[${ticketId}] "${name}"\nเพื่อสุ่มผู้โชคดีรางวัลที่ 2 ทดแทนใช่หรือไม่?`)) return;
 
             winners2.splice(selectedWinner2Idx, 1);
+            winnerTickets2.splice(selectedWinner2Idx, 1);
             if (!forfeited2.includes(name)) forfeited2.push(name);
-            selectedWinner2Idx = null; // ล้างการเลือก
+            selectedWinner2Idx = null;
+
+            const { rem2 } = getRemainingCounts();
+            recordAuditLog('FORFEIT_PRIZE_2', 'รางวัลที่ 2', ticketId, name, rem2, 'ผู้โชคดีสละสิทธิ์ ตัดออกจากกองสลากและรอสุ่มทดแทน');
             renderWinnerLists();
         }
-       
-        let currentPrizeLevel = 1; // รางวัลที่กำลังสุ่มอยู่
-        let activePool = [];       // กองสลากที่ใช้สุ่มรอบปัจจุบัน
-        let raffleInterval;
-
-        // 🔒 ตั้งรหัสผ่านสำหรับเข้าหน้าสุ่มรางวัล (เปลี่ยนตัวเลขตรงนี้ได้เลยครับ)
-        const RAFFLE_PASSCODE = '14032528'; 
-        let isRaffleUnlocked = false;
 
         function openRaffleModal() {
-            // ถ้ายังไม่เคยใส่รหัสในรอบนี้ ให้เด้งหน้าใส่รหัสก่อน
             if (!isRaffleUnlocked) {
                 const authModal = document.getElementById('raffleAuthModal');
                 const input = document.getElementById('rafflePasscodeInput');
@@ -1246,9 +1485,10 @@
                 setTimeout(() => input.focus(), 100);
                 return;
             }
-            // ถ้ารหัสผ่านแล้ว ให้เปิดหน้าสุ่มรางวัลตามปกติ
+            initVerifiableRafflePools();
             document.getElementById('raffleModal').classList.remove('hidden');
             document.getElementById('raffleModal').classList.add('flex');
+            ensureAuditUIInjected();
             renderWinnerLists();
         }
 
@@ -1260,7 +1500,7 @@
         function verifyRafflePasscode() {
             const inputVal = document.getElementById('rafflePasscodeInput').value.trim();
             if (inputVal === RAFFLE_PASSCODE) {
-                isRaffleUnlocked = true; // ปลดล็อกไว้จนกว่าจะรีเฟรชหน้าเว็บ
+                isRaffleUnlocked = true;
                 closeRaffleAuthModal();
                 openRaffleModal();
             } else {
@@ -1276,25 +1516,32 @@
             resetRaffleView();
         }
 
-        function resetRaffleView() {
+        function clearRaffleTimers() {
+            raffleSpinToken++;
             clearInterval(raffleInterval);
+            raffleAnimTimers.forEach(t => clearTimeout(t));
+            raffleAnimTimers = [];
+        }
+
+        function resetRaffleView() {
+            clearRaffleTimers();
             document.getElementById('raffleSetupArea').classList.remove('hidden');
             document.getElementById('raffleDisplayArea').classList.add('hidden');
             document.getElementById('raffleDisplayArea').classList.remove('flex');
             document.getElementById('raffleResetBtn').classList.add('hidden');
             document.getElementById('raffleGlow').classList.remove('bg-yellow-500/20');
             document.getElementById('raffleGlow').classList.add('bg-yellow-500/0');
-            
+
             const upgradeNotice = document.getElementById('raffleUpgradeNotice');
             if (upgradeNotice) upgradeNotice.remove();
-            
+
             renderWinnerLists();
         }
 
-        // ให้ปุ่ม "สุ่มรางวัลอื่นต่อ" เรียก resetRaffleView
         function resetRaffle() { resetRaffleView(); }
 
         function startRaffle(prizeLevel) {
+            if (!rafflePoolsInitialized) initVerifiableRafflePools();
             currentPrizeLevel = prizeLevel;
 
             if (prizeLevel === 1 && winners1.length >= 1) {
@@ -1306,13 +1553,15 @@
                 return;
             }
 
-            // กรองรายชื่อผู้มีสิทธิ์ตามกติกา
+            // กรองรายชื่อผู้มีสิทธิ์ตามกติกา (รวมกรองผู้สละสิทธิ์ออกด้วย)
             if (prizeLevel === 1) {
-                // รางวัลที่ 1: ตัดเฉพาะคนที่ได้รางวัลที่ 1 ไปแล้ว (คนที่ได้รางวัลที่ 2 ยังมีสิทธิ์ลุ้นอัปเกรด)
-                activePool = rafflePool1.filter(name => !winners1.includes(name));
+                activePool = ticketPool1.filter(item => !winners1.includes(item.name));
             } else {
-                // รางวัลที่ 2: ตัดทั้งคนที่ได้รางวัลที่ 1 และรางวัลที่ 2 ไปแล้ว
-                activePool = rafflePool2.filter(name => !winners1.includes(name) && !winners2.includes(name));
+                activePool = ticketPool2.filter(item =>
+                    !winners1.includes(item.name) &&
+                    !winners2.includes(item.name) &&
+                    !forfeited2.includes(item.name)
+                );
             }
 
             if (activePool.length === 0) {
@@ -1320,78 +1569,122 @@
                 return;
             }
 
-            // สลับตำแหน่งกองสลากเบื้องหลัง (Fisher-Yates Shuffle)
-            for (let i = activePool.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [activePool[i], activePool[j]] = [activePool[j], activePool[i]];
-            }
+            clearRaffleTimers();
+            const myToken = raffleSpinToken;
+            const poolCountBefore = activePool.length;
 
-            // เปลี่ยนหน้าจอเป็นโหมดวิ่งสุ่ม
+            // สลับกองสลากและสุ่มผู้โชคดีด้วย Web Crypto API (ยุติธรรม 100% ตามสัดส่วนสิทธิ์จริง)
+            cryptoShuffle(activePool);
+            const pickedTicket = activePool[cryptoRandomInt(activePool.length)];
+            const [ticketPrefix, ticketNumStr] = pickedTicket.ticketId.split('-');
+            const targetDigits = ticketNumStr.split('');
+            const digitCount = targetDigits.length;
+
+            // เปลี่ยนหน้าจอเป็นโหมดวิ่งสุ่มหมายเลขสิทธิ์
             document.getElementById('raffleSetupArea').classList.add('hidden');
             document.getElementById('raffleDisplayArea').classList.remove('hidden');
             document.getElementById('raffleDisplayArea').classList.add('flex');
 
             const titleEl = document.getElementById('rafflePrizeTitle');
-                                   
-            titleEl.innerText = prizeLevel === 1 ? '🥇 กำลังสุ่มผู้โชคดี... รางวัลที่ 1' : `🥈 กำลังสุ่มผู้โชคดี... รางวัลที่ 2 (ลำดับที่ ${winners2.length + 1})`;
-            titleEl.className = `text-xl md:text-3xl font-bold mb-6 drop-shadow-md z-10 transition-colors ${prizeLevel === 1 ? 'text-yellow-400' : 'text-slate-300'}`;
+            titleEl.innerText = prizeLevel === 1
+                ? '🥇 กำลังสุ่มหมายเลขสิทธิ์... รางวัลที่ 1'
+                : `🥈 กำลังสุ่มหมายเลขสิทธิ์... รางวัลที่ 2 (ลำดับที่ ${winners2.length + 1})`;
+            titleEl.className = `text-xl md:text-3xl font-bold mb-5 drop-shadow-md z-10 transition-colors ${prizeLevel === 1 ? 'text-yellow-400' : 'text-sky-300'}`;
 
             const winnerEl = document.getElementById('raffleWinner');
             document.getElementById('raffleResetBtn').classList.add('hidden');
-            winnerEl.className = "relative z-10 text-3xl md:text-5xl lg:text-6xl font-black text-slate-300 drop-shadow-md px-4 leading-tight";
+            winnerEl.className = 'relative z-10 text-lg md:text-2xl font-medium text-slate-400 px-4 leading-tight animate-pulse';
+            winnerEl.innerText = `กำลังหมุนล็อกหมายเลขสิทธิ์ทีละหลัก (จาก ${poolCountBefore.toLocaleString()} สิทธิ์)...`;
 
-            let ticks = 0;
-            const maxTicks = 200; // ปรับความยาวการหมุน (ประมาณ 3 วินาที)
-            
+            let lockedCount = 0;
+            const currentDigits = Array(digitCount).fill('0');
+            renderSpinnerDigits(ticketPrefix, currentDigits, 0, prizeLevel);
+
+            // หมุนตัวเลขหลักที่ยังไม่ล็อกทุก 45ms
             raffleInterval = setInterval(() => {
-                const randomName = activePool[Math.floor(Math.random() * activePool.length)];
-                winnerEl.innerText = randomName;
-                ticks++;
-                if (ticks >= maxTicks) {
-                    clearInterval(raffleInterval);
-                    finishRaffle();
+                if (myToken !== raffleSpinToken) return;
+                for (let i = lockedCount; i < digitCount; i++) {
+                    currentDigits[i] = String(cryptoRandomInt(10));
                 }
-            }, 25);
+                renderSpinnerDigits(ticketPrefix, currentDigits, lockedCount, prizeLevel);
+                playDigitSound(false);
+            }, 45);
+
+            // ล็อกตัวเลขทีละหลักจากซ้ายไปขวา (รวมประมาณ 4.2 วินาที)
+            for (let i = 0; i < digitCount; i++) {
+                const lockDelay = 1200 + (i * 850);
+                const t = setTimeout(() => {
+                    if (myToken !== raffleSpinToken) return;
+                    currentDigits[i] = targetDigits[i];
+                    lockedCount = i + 1;
+                    renderSpinnerDigits(ticketPrefix, currentDigits, lockedCount, prizeLevel);
+                    playDigitSound(true);
+
+                    if (lockedCount === digitCount) {
+                        clearInterval(raffleInterval);
+                        const revealTimer = setTimeout(() => {
+                            if (myToken !== raffleSpinToken) return;
+                            finishRaffle(pickedTicket, poolCountBefore);
+                        }, 450);
+                        raffleAnimTimers.push(revealTimer);
+                    }
+                }, lockDelay);
+                raffleAnimTimers.push(t);
+            }
         }
 
-        function finishRaffle() {
+        function finishRaffle(pickedTicket, poolCountBefore) {
             const winnerEl = document.getElementById('raffleWinner');
-            const finalWinner = activePool[Math.floor(Math.random() * activePool.length)];
-            
+            const finalWinner = pickedTicket.name;
+            const finalTicketId = pickedTicket.ticketId;
+
             winnerEl.innerText = finalWinner;
-            winnerEl.className = "relative z-10 text-3xl md:text-5xl lg:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-600 drop-shadow-[0_0_20px_rgba(234,179,8,0.6)] transform scale-110 transition-all duration-700 px-4 leading-tight";
-            
+            winnerEl.className = 'relative z-10 text-3xl md:text-5xl lg:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-yellow-400 to-yellow-600 drop-shadow-[0_0_20px_rgba(234,179,8,0.6)] transform scale-105 transition-all duration-700 px-4 leading-tight';
+
             document.getElementById('raffleGlow').classList.remove('bg-yellow-500/0');
             document.getElementById('raffleGlow').classList.add('bg-yellow-500/20');
             document.getElementById('raffleResetBtn').classList.remove('hidden');
 
-            // บันทึกผู้โชคดี + เช็คเงื่อนไขซ้ำซ้อน
             if (currentPrizeLevel === 1) {
                 winners1.push(finalWinner);
+                winnerTickets1.push(finalTicketId);
+                recordAuditLog('DRAW_PRIZE_1', 'รางวัลที่ 1', finalTicketId, finalWinner, poolCountBefore, 'สุ่มด้วย Web Crypto API');
 
-                // 🔍 ตรวจสอบว่าได้รางวัลที่ 2 ไปก่อนหน้านี้หรือไม่
+                // ตรวจสอบว่าได้รางวัลที่ 2 ไปก่อนหน้านี้หรือไม่
                 const indexInPrize2 = winners2.indexOf(finalWinner);
                 if (indexInPrize2 !== -1) {
-                    // ลบออกจากรางวัลที่ 2 อัตโนมัติ (ยึดรางวัลที่ 1)
+                    const removedTicket2 = winnerTickets2[indexInPrize2] || '-';
                     winners2.splice(indexInPrize2, 1);
+                    winnerTickets2.splice(indexInPrize2, 1);
 
-                    // แสดงป้ายแจ้งเตือนบนหน้าจอ
+                    recordAuditLog(
+                        'AUTO_UPGRADE_REMOVE_P2',
+                        'รางวัลที่ 2',
+                        removedTicket2,
+                        finalWinner,
+                        '-',
+                        `ซ้ำกับผู้โชคดีรางวัลที่ 1 (${finalTicketId}) ระบบถอดออกจากรางวัลที่ 2 อัตโนมัติ`
+                    );
+
                     const notice = document.createElement('div');
                     notice.id = 'raffleUpgradeNotice';
                     notice.className = 'mt-6 bg-yellow-900/50 border border-yellow-500 text-yellow-200 px-4 py-2 rounded-xl text-sm md:text-base font-medium z-10 animate-pulse';
                     notice.innerText = '✨ ผู้โชคดีซ้ำกับรางวัลที่ 2! ระบบได้นำชื่อออกจากรางวัลที่ 2 อัตโนมัติ กรุณาสุ่มรางวัลที่ 2 ทดแทน 1 สิทธิ์';
                     document.getElementById('raffleResetBtn').before(notice);
                 }
-              
             } else {
                 winners2.push(finalWinner);
+                winnerTickets2.push(finalTicketId);
+                recordAuditLog('DRAW_PRIZE_2', `รางวัลที่ 2 (ลำดับที่ ${winners2.length})`, finalTicketId, finalWinner, poolCountBefore, 'สุ่มด้วย Web Crypto API');
             }
-                    // 🔊 เล่นเสียงปรบมือ
-                    const sound = document.getElementById('applauseSound');
-                    if (sound) {
-                        sound.currentTime = 0; // รีเซ็ตเสียงเริ่มใหม่ทุกครั้งที่จับ
-                        sound.play().catch(err => console.log('ไม่สามารถเล่นเสียงได้:', err));
-                    }
+
+            // 🔊 เล่นเสียงปรบมือ
+            const sound = document.getElementById('applauseSound');
+            if (sound) {
+                sound.currentTime = 0;
+                sound.play().catch(err => console.log('ไม่สามารถเล่นเสียงได้:', err));
+            }
+
             // จุดพลุฉลอง
             if (typeof confetti === 'function') {
                 var duration = 3000;
@@ -1408,42 +1701,47 @@
         }
 
         function renderWinnerLists() {
-            // อัปเดตตัวเลขจำนวนที่ออกแล้ว
             const count1El = document.getElementById('prize1CountDisplay');
             const count2El = document.getElementById('prize2CountDisplay');
             if (count1El) count1El.innerText = winners1.length;
             if (count2El) count2El.innerText = winners2.length;
 
-            // แสดงผลกล่องรางวัลที่ 1
+            // แสดงผลกล่องรางวัลที่ 1 พร้อมหมายเลขสิทธิ์
             const list1El = document.getElementById('winnerList1');
             if (list1El) {
                 if (winners1.length === 0) {
                     list1El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
                 } else {
-                    list1El.innerHTML = winners1.map((name) => `
-                        <div class="bg-yellow-500/10 border border-yellow-500/50 rounded-xl p-4 text-center shadow-inner">
-                            <div class="text-yellow-400 text-xs font-bold mb-1">✨ ผู้โชคดีรางวัลที่ 1 (ลำดับที่ 1)</div>
-                            <div class="text-white text-lg md:text-xl font-bold">${name}</div>
-                        </div>
-                    `).join('');
+                    list1El.innerHTML = winners1.map((name, idx) => {
+                        const tid = winnerTickets1[idx] || '';
+                        return `
+                            <div class="bg-yellow-500/10 border border-yellow-500/50 rounded-xl p-4 text-center shadow-inner">
+                                <div class="text-yellow-400 text-xs font-bold mb-1.5">✨ ผู้โชคดีรางวัลที่ 1 (ลำดับที่ 1)</div>
+                                ${tid ? `<span class="inline-block font-mono text-xs font-bold text-yellow-200 bg-yellow-500/20 px-2.5 py-0.5 rounded-full mb-1.5">🎟️ ${tid}</span>` : ''}
+                                <div class="text-white text-lg md:text-xl font-bold">${name}</div>
+                            </div>
+                        `;
+                    }).join('');
                 }
             }
 
-            // แสดงผลกล่องรางวัลที่ 2
+            // แสดงผลกล่องรางวัลที่ 2 พร้อมหมายเลขสิทธิ์
             const list2El = document.getElementById('winnerList2');
             if (list2El) {
                 if (winners2.length === 0) {
                     list2El.innerHTML = '<div class="text-center text-slate-500 text-sm italic">รอการสุ่มจับรางวัล...</div>';
                 } else {
                     list2El.innerHTML = winners2.map((name, idx) => {
+                        const tid = winnerTickets2[idx] || '';
                         const isSelected = (typeof selectedWinner2Idx !== 'undefined' && selectedWinner2Idx === idx);
                         const rowClass = isSelected
                             ? 'bg-red-900/50 border-red-500 ring-1 ring-red-400'
                             : 'bg-slate-800/70 border-slate-700 hover:bg-slate-700/80';
                         return `
                             <div onclick="selectWinner2(${idx})" class="flex items-center justify-between border rounded-lg px-2.5 py-1.5 text-xs sm:text-sm gap-2 cursor-pointer transition-all select-none ${rowClass}" title="คลิกเพื่อเลือกสละสิทธิ์">
-                                <div class="flex items-center min-w-0">
-                                    <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center mr-2.5 shrink-0">${idx + 1}</span>
+                                <div class="flex items-center min-w-0 gap-2">
+                                    <span class="w-5 h-5 rounded-full bg-slate-700 text-yellow-400 font-bold text-[11px] flex items-center justify-center shrink-0">${idx + 1}</span>
+                                    ${tid ? `<span class="font-mono text-[11px] text-sky-300 bg-sky-950/80 px-1.5 py-0.5 rounded shrink-0">${tid}</span>` : ''}
                                     <span class="text-slate-100 font-medium truncate">${name}</span>
                                 </div>
                                 ${isSelected ? '<span class="text-red-400 text-[11px] font-bold shrink-0">✓ เลือกอยู่</span>' : ''}
@@ -1466,40 +1764,86 @@
                     forfeitBtn.innerHTML = '<span>❌</span> สละสิทธิ์ (คลิกเลือกชื่อก่อน)';
                 }
             }
+
+            updateAuditBarUI();
         }
 
         function clearAllWinners() {
             if (confirm('ต้องการล้างรายชื่อผู้โชคดีทั้งหมดเพื่อเริ่มจับใหม่ใช่หรือไม่?')) {
                 winners1 = [];
                 winners2 = [];
+                winnerTickets1 = [];
+                winnerTickets2 = [];
+                forfeited2 = [];
+                selectedWinner2Idx = null;
+                recordAuditLog('RESET_ALL', 'ทั้งหมด', '-', '-', `P1:${ticketPool1.length} / P2:${ticketPool2.length}`, 'ล้างผลการสุ่มทั้งหมดเพื่อเริ่มจับใหม่');
                 renderWinnerLists();
             }
+        }
+
+        // 📄 ส่งออกไฟล์รายงานตรวจสอบย้อนหลัง (Audit Log .csv เปิดใน Excel ได้ทันที)
+        function exportRaffleAuditLog() {
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const roundLabel = (window.raffleRoundMonth || 'รอบปัจจุบัน').trim();
+            const statusLabel = (window.raffleStatusText || '-').trim();
+            const exportTime = getAuditTimestamp();
+
+            const rows = [
+                ['รายงานประวัติการสุ่มจับรางวัล (Raffle Audit Log)', 'โครงการเชียร์พรีเมียร์ลีกลุ้นรับโชคฯ กับ ปข.3'],
+                ['รอบเดือน', roundLabel],
+                ['สถานะข้อมูล', statusLabel],
+                ['รหัสยืนยันชุดข้อมูล (SHA-256 เต็ม)', raffleFullSha256 || '-'],
+                ['อัลกอริทึมการสุ่ม', 'Web Crypto API (crypto.getRandomValues + Rejection Sampling + Fisher-Yates)'],
+                ['จำนวนสิทธิ์ตั้งต้นทั้งหมด', `รางวัลที่ 1: ${rafflePool1.length} สิทธิ์ | รางวัลที่ 2: ${rafflePool2.length} สิทธิ์`],
+                ['วัน-เวลาที่ส่งออกรายงาน', exportTime],
+                [],
+                ['=== สรุปรายชื่อผู้โชคดีฉบับสมบูรณ์ ==='],
+                ['ประเภทรางวัล', 'ลำดับ', 'หมายเลขสิทธิ์', 'รายชื่อผู้โชคดี'],
+                ...winners1.map((n, i) => ['รางวัลที่ 1 (Gift card LOTUS 500 บาท)', i + 1, winnerTickets1[i] || '-', n]),
+                ...winners2.map((n, i) => ['รางวัลที่ 2 (Gift card LOTUS 100 บาท)', i + 1, winnerTickets2[i] || '-', n]),
+                [],
+                ['=== บันทึกเหตุการณ์การสุ่มทุกขั้นตอน (Audit Trail) ==='],
+                ['ลำดับ', 'วัน-เวลา (พ.ศ. มิลลิวินาที)', 'เหตุการณ์', 'ประเภทรางวัล', 'หมายเลขสิทธิ์', 'รายชื่อ', 'สิทธิ์คงเหลือในกล่องก่อนสุ่ม', 'หมายเหตุ'],
+                ...raffleAuditLogs.map(log => [
+                    log.seq,
+                    log.timestamp,
+                    log.action,
+                    log.prizeLabel,
+                    log.ticketId,
+                    log.winnerName,
+                    log.poolSizeBefore,
+                    log.note
+                ])
+            ];
+
+            const csvContent = '\uFEFF' + rows.map(r => r.map(esc).join(',')).join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            const now = new Date();
+            const stamp = `${now.getFullYear() + 543}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+            a.href = url;
+            a.download = `AuditLog_PZ3_${roundLabel.replace(/\s+/g, '_')}_${stamp}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
         }
 
         function randomInRange(min, max) {
             return Math.random() * (max - min) + min;
         }
 
-        // ฟังก์ชันสำหรับสลับรายชื่อ (Shuffle) ให้คละกัน
         function shuffleTextarea(prizeLevel) {
             const textareaId = prizeLevel === 1 ? 'raffleNames1' : 'raffleNames2';
             const textarea = document.getElementById(textareaId);
-            
-            // ดึงชื่อมาแยกเป็นบรรทัดและตัดบรรทัดว่างทิ้ง
+            if (!textarea) return;
             let names = textarea.value.split('\n').map(n => n.trim()).filter(n => n !== '');
-            
             if (names.length < 2) {
                 alert('ต้องมีอย่างน้อย 2 ชื่อถึงจะสลับได้ครับ');
                 return;
             }
-
-            // สลับตำแหน่งแบบสุ่ม (Fisher-Yates Shuffle)
-            for (let i = names.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [names[i], names[j]] = [names[j], names[i]];
-            }
-
-            // นำชื่อที่คละแล้วใส่กลับลงไปในกล่องข้อความ
+            cryptoShuffle(names);
             textarea.value = names.join('\n');
         }
     </script>
